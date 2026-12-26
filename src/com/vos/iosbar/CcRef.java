@@ -221,16 +221,8 @@ public final class CcRef {
                 sb.append(" header=!").append(shortEx(t));
             }
         }
-        // 6) v4.48：SystemUI 主进程加载新模块后，延迟 1200ms 结束早于模块 APK 更新时间启动的旧插件进程，
-        //    让 com.vivo.systemuiplugin 下次（或立即）重启加载新代码；只尝试一次/进程，权限不足仅记日志。
-        if (PKG_SYSUI.equals(pkg)) {
-            try {
-                sb.append(" kick=").append(CcPluginKicker.install(module));
-            } catch (Throwable t) {
-                sb.append(" kick=!").append(shortEx(t));
-            }
-        }
-
+        // v4.49：不再自动结束旧插件进程（插件主进程被结束后不会随 SystemUI 自动拉起，
+        // 会导致控制中心原生 hook 全部失效；插件侧新代码请重启手机加载）。
         log(sb.toString());
     }
 

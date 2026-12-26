@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.48"
+private const val VERSION = "v4.49"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -524,8 +524,8 @@ private fun Shell() {
         visible = restartAsk,
         onDismissRequest = { restartAsk = false },
         placement = CouiDialogPlacement.Center,
-        title = "重启系统界面与插件？",
-        message = "重启状态栏所在的系统界面，以及控制中心插件进程（com.vivo.systemuiplugin）；不是重启手机，也不会清除任何数据。屏幕会闪一下，几秒后恢复，控制中心的新改动会在插件重启后生效。",
+        title = "重启系统界面？",
+        message = "只重启状态栏所在的系统界面，不是重启手机，也不会清除任何数据。屏幕会闪一下，几秒后恢复。\n\n注意：控制中心插件（com.vivo.systemuiplugin）不会被杀——它不会随系统界面自动重启；控制中心相关新改动请重启手机一次生效。",
         confirmAction = CouiDialogAction(
             text = "重启",
             onClick = {
@@ -2288,7 +2288,7 @@ private fun StatusDetail(colors: CouiPageColors, ready: Boolean) {
         Divider()
         SwitchRow(
             "岛展开时隐藏状态图标",
-            "原子岛展开时隐藏静音 / 振动 / 闹钟 / 耳机 / 旋转 / 勿扰 / VPN 等小图标；收起恢复",
+            "原子岛展开时隐藏静音 / 振动 / 闹钟 / 耳机 / 旋转 / 勿扰等小图标；收起恢复（VPN 图标始终显示）",
             sbIslandHideIcons,
             ready && enabled,
         ) { v ->
@@ -3294,8 +3294,8 @@ private fun SettingsPage(
 
     Group(title = "工具", colors = colors) {
         LinkRow(
-            title = "重启系统界面 / 插件",
-            summary = if (checking) "正在检查 root 权限…" else "重启系统界面和控制中心插件，不重启手机；控制中心改动不生效时点这里",
+            title = "重启系统界面",
+            summary = if (checking) "正在检查 root 权限…" else "只重启系统界面，不杀控制中心插件；控制中心改动不生效请重启手机",
             onClick = onRestart,
         )
         Divider()
@@ -3506,15 +3506,15 @@ private suspend fun hasRoot(): Boolean = withContext(Dispatchers.IO) {
 
 private fun restartSystemUi() {
     try {
-        // 同时重启系统界面和控制中心插件进程，让插件侧新 hook 立即加载（不必重启手机）。
-        // 用 /proc 扫 cmdline：插件进程名较长/不同 ROM 下 pidof 可能匹配不到，/proc 更稳。
+        // 只重启系统界面（不杀控制中心插件主进程：插件被 killed 后不会随 SystemUI 自动拉起，
+        // 会导致控制中心原生改造全部失效，只能重启手机恢复）。插件侧代码更新请重启手机。
         val log = "/sdcard/Download/DSH-Go/iOSBar/restart-diag.log"
         val cmd = "mkdir -p /sdcard/Download/DSH-Go/iOSBar; " +
             "echo \"=== restart \$(date) ===\" >> ${log}; " +
             "for p in /proc/[0-9]*; do " +
             "c=\$(tr '\\000' ' ' < \$p/cmdline 2>/dev/null); n=\$(cat \$p/comm 2>/dev/null); " +
-            "case \"\$c\" in *:island*) continue;; esac; " +
-            "case \"\$c \$n\" in *com.android.systemui*|*com.vivo.systemuiplugin*|*com.vivo.system*|*com.android.syst*) " +
+            "case \"\$c\" in *:island*|*com.vivo.systemuiplugin*) continue;; esac; " +
+            "case \"\$c \$n\" in *com.android.systemui*|*com.android.syst*) " +
             "echo \"kill \${p#/proc/}: \$c | \$n\" >> ${log}; kill -9 \${p#/proc/} 2>/dev/null;; esac; done; " +
             "sleep 1; echo \"after:\" >> ${log}; " +
             "ps -A 2>/dev/null | grep -iE 'systemui|vivo.system' >> ${log} 2>/dev/null; true"

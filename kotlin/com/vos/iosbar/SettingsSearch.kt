@@ -50,7 +50,7 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SearchEntry> = listOf(
     e("快充电池图标", "快充时显示黄色白边大闪电；关掉后用原来的白色小闪电", SearchTarget.StatusBar, "fast_charge_icon 快充 充电 电池 battery 闪电"),
     e("WiFi 排在信号前", "打开后 WiFi 在信号左边；关闭时保持信号在前", SearchTarget.StatusBar, "sb_wifi_first wifi 信号 顺序"),
     e("岛展开时隐藏信号组", "岛盖住信号/WiFi/制式时整组隐藏，岛收起恢复", SearchTarget.StatusBar, "sb_island_hide_signal 原子岛 展开 信号 隐藏 wifi"),
-    e("岛展开时隐藏状态图标", "原子岛展开时隐藏静音 / 振动 / 闹钟 / 耳机 / 旋转 / 勿扰 / VPN 等小图标；收起恢复", SearchTarget.StatusBar, "sb_island_hide_icons 原子岛 展开 隐藏 状态图标 通知图标"),
+    e("岛展开时隐藏状态图标", "原子岛展开时隐藏静音 / 振动 / 闹钟 / 耳机 / 旋转 / 勿扰等小图标；收起恢复（VPN 始终显示）", SearchTarget.StatusBar, "sb_island_hide_icons 原子岛 展开 隐藏 状态图标 通知图标"),
     e("锁屏运营商位置", "锁屏时 SIM 卡名称左右移动", SearchTarget.StatusBar, "sb_carrier_shift 锁屏 运营商 SIM carrier 位置"),
     e("锁屏运营商字号", "锁屏时 SIM 卡名称的大小", SearchTarget.StatusBar, "sb_carrier_size 锁屏 运营商 SIM carrier 字号"),
     e("时钟大小", "时钟字号 12–24 pt，默认 17", SearchTarget.StatusBar, "sb_clock_size 尺寸与字重 时间 字号 大小 clock"),
