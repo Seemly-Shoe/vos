@@ -23,6 +23,7 @@ public final class BarStyle {
     public String debug = "";         // fades out while the shade takes over
     // v4.36 真实控制中心顶部行（header 模式）：默认 false/空 → 旧渲染逐像素不变
     public boolean ios26Header = false;
+    public boolean islandExpanded = false; // v4.50：原子岛真正展开（宽≥18%屏宽）；仅此时 sb_island_hide_* 生效
     public String dateText = "";      // 非空时替代 st.time，如 "12/26 周六 冬月十八"
     public String carrierText = "";   // 右上运营商，如 "中国移动HD"
 

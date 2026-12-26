@@ -433,7 +433,7 @@ public final class BarRenderer {
             }
         } else {
             boolean wifiFirst = Conf.flag("sb_wifi_first", false);
-            boolean islandHide = Conf.flag("sb_island_hide_signal", false);
+            boolean islandHide = Conf.flag("sb_island_hide_signal", false) && s.islandExpanded;
             float wh = 14.4f * u * scWifi;
             float ww = st.wifi ? wh * WifiAssets.aspect(st.wifiLevel, s.darkIcons) : 0f;
             // iOS order, right to left: battery, Wi-Fi, 5G, signal. 5G sits
@@ -531,7 +531,9 @@ public final class BarRenderer {
         float iconRight = signalLeft > 0f ? Math.min(signalLeft, cursor) : cursor;
         // 岛展开时隐藏静音/振动/闹钟/耳机/旋转/勿扰/VPN 等小图标（sb_island_hide_icons，默认关；
         // 不影响信号/WiFi/5G，现有 sb_island_hide_signal 独立保留）。
-        boolean hideIcons = Conf.flag("sb_island_hide_icons", false) && s.avoid != null;
+        // v4.50：只在原子岛真正展开时隐藏小图标；收起的小胶囊/预留区（avoid != null）不算展开，
+        // 之前用 avoid != null 导致岛没展开也把耳机/VPN 等藏了。
+        boolean hideIcons = Conf.flag("sb_island_hide_icons", false) && s.islandExpanded;
         if ((s.sysIconMask & 32) != 0) {
             long nowV = android.os.SystemClock.uptimeMillis();
             if (nowV - lastVpnLogAt > 4000L) {

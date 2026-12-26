@@ -750,6 +750,9 @@ final class IosBarView extends View {
         style.sysIconMask = sysIconMask;
         style.rightOnly = !overlay && rightOnly;
         style.ios26Header = ios26Header;
+        // v4.50：岛是否真正展开（宽度≥屏宽18%）；收起胶囊/预留区不算
+        style.islandExpanded = !islandRect.isEmpty() && getWidth() > 0
+                && islandRect.width() >= getWidth() * 0.18f;
         style.dateText = ios26Date == null ? "" : ios26Date;
         style.carrierText = ios26Carrier == null ? "" : ios26Carrier;
         // Keyguard uses the collector's dual-SIM operator name joined by '|'.
