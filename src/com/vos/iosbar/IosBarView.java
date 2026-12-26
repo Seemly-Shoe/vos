@@ -46,9 +46,6 @@ final class IosBarView extends View {
     private float darkFraction = 0f;
     private float contentCenterY = 0f;
     private float timeX = 0f;
-    /** 时钟右侧图标组（sb_side_icons）实际占用的额外宽度；0 = 未启用/无图标/岛内放不下。 */
-    private float sideClusterW = 0f;
-    private long lastSideLogAt;
     private final android.graphics.RectF islandRect = new android.graphics.RectF();
     private final android.graphics.RectF avoidRect = new android.graphics.RectF();
     private static volatile int sIslandL, sIslandT, sIslandR, sIslandB;
@@ -280,19 +277,8 @@ final class IosBarView extends View {
         return islandRect.isEmpty() ? -1f : islandRect.left;
     }
 
-    /** 时钟右侧图标组占用的额外宽度（含 gap/spacing；与 getLeftClusterRight 同一次计算）。 */
-    float sideClusterWidth() { return sideClusterW; }
-
-    /** 侧边图标盒宽（与 BarRenderer.sideIcon 同规则：h*aspect，最窄 0.45h）。 */
-    private static float sideIconWidth(String name, float h) {
-        float w = h * StatusAssets.aspect(name);
-        if (w < h * 0.45f) w = h * 0.45f;
-        return w;
-    }
-
-    /** Right edge of time + optional location arrow (+ side icons), in view coordinates. */
+    /** Right edge of time + optional location arrow, in view coordinates. */
     float getLeftClusterRight() {
-        sideClusterW = 0f;
         int h = baseHeight > 0 ? baseHeight : getHeight();
         int w = getWidth();
         if (h <= 0 || w <= 0) return 0f;
@@ -315,88 +301,10 @@ final class IosBarView extends View {
         paint.setTypeface(clockWeight >= 100 ? Fonts.variable(getContext(), clockWeight) : tfBold);
         paint.setTextSize(Conf.number("sb_clock_size", 17, 12, 24) * u);
         paint.setTextScaleX(1.046f);
-        StatusState st = shareSource != null ? shareSource.state : state;
-        float tw = paint.measureText(st.time == null ? "" : st.time);
-        boolean sideOn = Conf.flag("sb_side_icons", false);
-        boolean sideLoc = sideOn && Conf.flag("sb_side_location", false);
-        float arrow = (st.locationActive && Conf.flag("sys_location", true)
-                && !(sideOn && sideLoc) && !ios26Header)
+        float tw = paint.measureText(state.time);
+        float arrow = (state.locationActive && Conf.flag("sys_location", true))
                 ? (4f + 12.6f) * u : 0f;
-        float base = timeX + tw + arrow + 3.5f * u;
-        if (!sideOn) return base;
-        // v4.39：按 BarRenderer.drawSideIcons 的同一规则/顺序（勿扰→闹钟→蓝牙→网速→定位→VPN）
-        // 算出时钟右侧图标组宽度；原生通知图标（fitIcons）要推到它们后面，否则会盖住侧边图标。
-        boolean sDnd = Conf.flag("sb_side_dnd", true);
-        boolean sAlarm = Conf.flag("sb_side_alarm", true);
-        boolean sBt = Conf.flag("sb_side_bt", true);
-        boolean sNet = Conf.flag("sb_side_net", false);
-        boolean sVpn = Conf.flag("sb_side_vpn", false);
-        float gap = Conf.number("sb_side_gap", 6, 0, 24) * u;
-        float spacing = Conf.number("sb_side_spacing", 4, 0, 16) * u;
-        float scale = Conf.number("sb_side_scale", 100, 60, 130) / 100f;
-        float sh = 14.4f * u * scale;
-        float iconsW = 0f;
-        boolean any = false;
-        if (sDnd && st.dnd) {
-            iconsW += sideIconWidth(StatusAssets.DND, sh) + spacing;
-            any = true;
-        }
-        if (sAlarm && st.alarm) {
-            iconsW += sideIconWidth(StatusAssets.ALARM, sh) + spacing;
-            any = true;
-        }
-        if (sBt && (st.btOn || st.btConnected)) {
-            String btn = StatusAssets.BT;
-            if (st.headsetBt) {
-                int b = st.headsetBattery;
-                if (b >= 0 && b <= 100) {
-                    int lv = Math.max(5, Math.min(100, b));
-                    int q = Math.max(5, Math.min(100, Math.round(lv / 5f) * 5));
-                    btn = String.format(Locale.US, "bt_%02d", q);
-                }
-            }
-            iconsW += sideIconWidth(btn, sh) + spacing;
-            any = true;
-        }
-        if (sNet) {
-            String txt = st.netSpeed == null || st.netSpeed.isEmpty() ? "0K/s" : st.netSpeed;
-            paint.setTypeface(tf);
-            paint.setTextSize(10.5f * u * scale);
-            paint.setTextScaleX(1f);
-            iconsW += paint.measureText(txt) + spacing;
-            any = true;
-        }
-        if (sideLoc && st.locationActive) {
-            float ah = 6.3f * u * scale;
-            iconsW += 2f * ah + spacing;
-            any = true;
-        }
-        if (sVpn && st.vpn) {
-            iconsW += sideIconWidth(StatusAssets.VPN, sh) + spacing;
-            any = true;
-        }
-        if (!any) return base;
-        float sideTotal = gap + iconsW;
-        float islandLeft = islandLeftInView();
-        if (islandLeft > 0f) {
-            // 岛/安全区存在：BarRenderer 的侧边图标会被 avoid 隐藏/截断；只推到岛左侧为止，
-            // 避免把原生通知图标无谓推远（开“岛展开隐藏小图标”时整组不画，也不推）。
-            if (Conf.flag("sb_island_hide_icons", false)) return base;
-            float avail = islandLeft - 2f * u - (base + gap);
-            if (avail <= 0f) return base;
-            if (sideTotal > avail) sideTotal = avail;
-        }
-        sideClusterW = sideTotal;
-        long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastSideLogAt > 3000L) {
-            lastSideLogAt = now;
-            IslandGlass.always("sbside w=" + Math.round(sideTotal)
-                    + " right=" + Math.round(base + sideTotal)
-                    + " base=" + Math.round(base)
-                    + " island=" + Math.round(islandLeft)
-                    + " u=" + (Math.round(u * 100f) / 100f));
-        }
-        return base + sideTotal;
+        return timeX + tw + arrow + 3.5f * u;
     }
 
     interface TintSource { void poll(IosBarView bar); }

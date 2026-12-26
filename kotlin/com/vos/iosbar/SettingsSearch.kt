@@ -2,7 +2,6 @@
  * 设置搜索：静态索引 + 匹配排序（供功能页搜索框「搜索功能或设置」复用）。
  *
  * 索引按 SettingsActivity 里各设置页当前真实存在的控件手写抄录，键名/包名也放进关键词，
- * 所以搜「时钟」「WiFi」「sb_side_icons」「cc_glass_style」都能命中。
  * 功能页搜索框把「功能卡片过滤」与这里的设置索引匹配结果并列展示；
  * 二级页结果直接开 DetailActivity，工具/关于两组切到「设置」页签并滚到对应分组。
  * 这里不新开 Activity、不改设置写入逻辑；只提供索引、匹配与分类图标。
@@ -49,8 +48,6 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SearchEntry> = listOf(
     e("WiFi 下仍显示 5G/4G", "连上 WiFi 时也保留信号制式文字（默认隐藏）", SearchTarget.StatusBar, "sb_rat_on_wifi wifi 信号 制式 5G 4G"),
     e("电池字重", "电池数字粗细，0 = 跟随时钟；点右侧数值恢复默认", SearchTarget.StatusBar, "battery_weight 电池 battery 字重 粗细"),
     e("快充电池图标", "快充时显示黄色白边大闪电；关掉后用原来的白色小闪电", SearchTarget.StatusBar, "fast_charge_icon 快充 充电 电池 battery 闪电"),
-    e("时间左右移动", "只平移左边的时间，原子岛和右侧图标不动", SearchTarget.StatusBar, "sb_time_shift 位置微调 时间 时钟 平移 偏移"),
-    e("右侧图标左移", "信号、WiFi、制式与电池一起往左平移；0 = 默认位置", SearchTarget.StatusBar, "sb_right_shift 位置微调 右侧 图标 平移 偏移"),
     e("WiFi 排在信号前", "打开后 WiFi 在信号左边；关闭时保持信号在前", SearchTarget.StatusBar, "sb_wifi_first wifi 信号 顺序"),
     e("岛展开时隐藏信号组", "岛盖住信号/WiFi/制式时整组隐藏，岛收起恢复", SearchTarget.StatusBar, "sb_island_hide_signal 原子岛 展开 信号 隐藏 wifi"),
     e("岛展开时隐藏状态图标", "原子岛展开时隐藏静音 / 振动 / 闹钟 / 耳机 / 旋转 / 勿扰 / VPN 等小图标；收起恢复", SearchTarget.StatusBar, "sb_island_hide_icons 原子岛 展开 隐藏 状态图标 通知图标"),
@@ -68,7 +65,6 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SearchEntry> = listOf(
     e("5G 显示文字", "自定义 5G 显示文字，默认 5G（含 5G+）", SearchTarget.StatusBar, "net_label_5g 网络标文字 5G 文字 自定义"),
     e("4G 显示文字", "自定义 4G 显示文字，默认 4G（含 4G+）", SearchTarget.StatusBar, "net_label_4g 网络标文字 4G 文字 自定义"),
     e("恢复默认文字", "清空 5GA / 5G / 4G 三项自定义，回到系统识别的文字", SearchTarget.StatusBar, "net_label 网络标文字 恢复默认 重置"),
-    e("定位箭头", "有应用正在使用定位时显示在时间右侧", SearchTarget.StatusBar, "sys_location 额外图标 定位 位置 箭头 图标"),
     e("静音与振动", "静音时显示铃铛斜杠，振动时显示振动图标", SearchTarget.StatusBar, "sys_mute 额外图标 静音 振动 图标"),
     e("耳机", "接上有线或蓝牙耳机时显示", SearchTarget.StatusBar, "sys_headphones 额外图标 耳机 蓝牙 图标"),
     e("VPN", "正在走代理时显示", SearchTarget.StatusBar, "sys_vpn 额外图标 vpn 代理 图标"),
@@ -76,17 +72,6 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SearchEntry> = listOf(
     e("旋转锁定", "锁住屏幕方向时显示", SearchTarget.StatusBar, "sys_rotation 额外图标 旋转 锁定 方向 图标"),
     e("免打扰", "开着免打扰时显示", SearchTarget.StatusBar, "sys_dnd 额外图标 免打扰 勿扰 dnd 图标"),
     e("热点图标", "开启热点后，在状态栏右侧显示热点（链环）图标", SearchTarget.StatusBar, "sb_hotspot_icon 额外图标 热点 hotspot 图标"),
-    e("时钟右侧图标", "把勿扰、闹钟、蓝牙、网速、定位、VPN 移到时间右边，可调距离/间距/缩放/垂直偏移；关闭恢复原位置", SearchTarget.StatusBar, "sb_side_icons 时钟右侧图标 时钟右侧 时间右侧 侧图标 side icons 分组"),
-    e("勿扰", "时钟右侧图标：勿扰模式开启时显示", SearchTarget.StatusBar, "sb_side_dnd 时钟右侧图标 时钟右侧 时间右侧 侧图标 勿扰 dnd"),
-    e("闹钟", "时钟右侧图标：设了闹钟时显示", SearchTarget.StatusBar, "sb_side_alarm 时钟右侧图标 时钟右侧 时间右侧 侧图标 闹钟"),
-    e("蓝牙", "时钟右侧图标：蓝牙开启/连接时显示", SearchTarget.StatusBar, "sb_side_bt 时钟右侧图标 时钟右侧 时间右侧 侧图标 蓝牙 bluetooth"),
-    e("网速", "时钟右侧图标：显示当前网速文字（如 0K/s）", SearchTarget.StatusBar, "sb_side_net 时钟右侧图标 时钟右侧 时间右侧 侧图标 网速 实时网速 网络速度"),
-    e("定位", "时钟右侧图标：有应用使用定位时显示", SearchTarget.StatusBar, "sb_side_location 时钟右侧图标 时钟右侧 时间右侧 侧图标 定位 位置"),
-    e("VPN", "时钟右侧图标：正在走代理时显示", SearchTarget.StatusBar, "sb_side_vpn 时钟右侧图标 时钟右侧 时间右侧 侧图标 vpn 代理"),
-    e("与时间距离", "时钟右侧图标与时间之间的距离（0–24 dp）", SearchTarget.StatusBar, "sb_side_gap 时钟右侧图标 时钟右侧 时间右侧 侧图标 距离 间距"),
-    e("图标间距", "时钟右侧图标之间的间距（0–16 dp）", SearchTarget.StatusBar, "sb_side_spacing 时钟右侧图标 时钟右侧 时间右侧 侧图标 间距"),
-    e("图标缩放", "时钟右侧图标的大小缩放（60–130%）", SearchTarget.StatusBar, "sb_side_scale 时钟右侧图标 时钟右侧 时间右侧 侧图标 缩放 大小"),
-    e("垂直偏移", "时钟右侧图标上下偏移（-8–8 dp）", SearchTarget.StatusBar, "sb_side_y 时钟右侧图标 时钟右侧 时间右侧 侧图标 偏移 垂直"),
 
     // ---------- 控制中心 ----------
     e("控制中心定制", "在系统控制中心基础上定制工具栏、音乐卡片与七合一；关闭后恢复系统默认控制中心（仍显示仿 iOS 状态栏）", SearchTarget.ControlCenter, "qs_custom_v2 控制中心 总开关 control center 定制"),
@@ -95,7 +80,6 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SearchEntry> = listOf(
     e("磁贴圆角", "原生磁贴玻璃卡片的圆角大小（16–30 dp，默认 22）", SearchTarget.ControlCenter, "cc_glass_radius 控制中心设置 磁贴 圆角 radius"),
     e("隐藏磁贴文字", "只保留图标，磁贴文字隐藏（更接近 iOS 图标格）", SearchTarget.ControlCenter, "cc_glass_hide_labels 控制中心设置 磁贴 文字 隐藏 图标 hide labels"),
     e("顶部日期 / 运营商", "控制中心顶部显示日期（含农历）、运营商与信号/WiFi/电池；关闭后显示普通时间状态栏", SearchTarget.ControlCenter, "cc_native_header 控制中心设置 日期 农历 运营商 wifi 电池 状态栏"),
-    e("右侧工具栏", "点右侧图标在控制中心、音乐卡片和七合一之间切换", SearchTarget.ControlCenter, "qs_toolbar 控制中心设置 工具栏 右侧 音乐卡片 七合一"),
     e("七合一磁贴", "用七合一 2×2 圆盘替换控制中心的连接组磁贴；关闭后恢复系统磁贴", SearchTarget.ControlCenter, "qs_seven_on 控制中心设置 七合一 磁贴 2x2 圆盘 个人热点 蓝牙 wifi"),
     e("iOS 互动效果", "按压高光与跟手形变，覆盖磁贴、音乐卡片与七合一二级页", SearchTarget.ControlCenter, "ios_interaction 控制中心设置 互动 按压 高光 动画 形变 ios"),
     e("音乐卡片定制", "关闭后音乐卡片与二级页面恢复官方默认", SearchTarget.ControlCenter, "music_card_custom 控制中心设置 音乐 卡片 音乐卡片 媒体"),

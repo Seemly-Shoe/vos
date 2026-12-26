@@ -1184,7 +1184,6 @@ final class IosStatusBar {
                     lastClipLog = android.os.SystemClock.uptimeMillis();
                     IslandGlass.always("sbclip island=" + Math.round(b.islandLeftInView())
                             + " desired=" + Math.round(b.getLeftClusterRight())
-                            + " side=" + Math.round(b.sideClusterWidth())
                             + " barLeft=" + rb[0]
                             + " target=" + target.getClass().getSimpleName()
                             + " w=" + target.getWidth() + " h=" + target.getHeight()

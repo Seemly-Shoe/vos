@@ -93,6 +93,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import android.widget.ImageView
 import com.joelau.notifyisland.NotifySettings
 import androidx.compose.ui.unit.dp
@@ -150,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.39"
+private const val VERSION = "v4.40"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -216,7 +220,10 @@ private fun installCrashLog(ctx: android.content.Context) {
 
 /** 二级页宿主：独立 Activity，系统自带转场（和 COUI Demo 的 DemoSecondaryActivity 一样）。 */
 class DetailActivity : ComponentActivity() {
-    companion object { const val EXTRA_DETAIL = "detail" }
+    companion object {
+        const val EXTRA_DETAIL = "detail"
+        const val EXTRA_FOCUS = "focus"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -228,11 +235,12 @@ class DetailActivity : ComponentActivity() {
             finish()
             return
         }
+        val focus = intent.getStringExtra(EXTRA_FOCUS)
         setContent {
             CouiTheme(darkTheme = isSystemInDarkTheme()) {
                 ProvideCouiMenuBackdrop { source ->
                     Box(Modifier.fillMaxSize().then(source)) {
-                        DetailHost(detail, onBack = { finish() })
+                        DetailHost(detail, focus, onBack = { finish() })
                     }
                 }
             }
@@ -246,7 +254,7 @@ class DetailActivity : ComponentActivity() {
 }
 
 @Composable
-private fun DetailHost(detail: Detail, onBack: () -> Unit) {
+private fun DetailHost(detail: Detail, focus: String?, onBack: () -> Unit) {
     val colors = CouiPageDefaults.themeColors()
     var ready by remember { mutableStateOf(Remote.ready()) }
     var appsOpen by rememberSaveable { mutableStateOf(false) }
@@ -268,6 +276,7 @@ private fun DetailHost(detail: Detail, onBack: () -> Unit) {
             detail = detail,
             colors = colors,
             ready = ready,
+            focus = focus,
             onBack = onBack,
             onRestart = {},
             onOpenProfile = {},
@@ -376,11 +385,12 @@ private fun Shell() {
     }
     // 二级页走独立 Activity（和 COUI Demo 的 DemoSecondaryActivity 一样）：系统自带转场，
     // 不在同一个 Activity 里同时组合两个页面，切换更顺。
-    val open: (Detail) -> Unit = { d ->
-        context.startActivity(
-            Intent(context, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_DETAIL, d.name)
-        )
+    val openWithFocus: (Detail, String?) -> Unit = { d, focus ->
+        val i = Intent(context, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_DETAIL, d.name)
+        if (!focus.isNullOrBlank()) i.putExtra(DetailActivity.EXTRA_FOCUS, focus)
+        context.startActivity(i)
     }
+    val open: (Detail) -> Unit = { d -> openWithFocus(d, null) }
 
     BackHandler(enabled = searching) {
         searching = false
@@ -399,10 +409,10 @@ private fun Shell() {
         pendingSearchScroll = null
     }
     // 功能页搜索命中的设置项：二级页直接打开；工具/关于切到「设置」页签并滚到对应分组
-    val openSetting: (SearchTarget) -> Unit = { target ->
+    val openSetting: (SearchTarget, String) -> Unit = { target, focusTitle ->
         val detail = searchDetail(target)
         if (detail != null) {
-            open(detail)
+            openWithFocus(detail, focusTitle)
         } else {
             searching = false
             query = ""
@@ -585,6 +595,10 @@ private fun Glyph(
 @Composable
 private fun chevronTint(): Color = Color(if (CouiTheme.isDark) 0x4DFFFFFF else 0x42000000)
 
+/** 搜索跳转：详情页用 LocalFocusTitle 找到对应行并滚动；行通过 LocalFocusReporter 上报 rootY。 */
+private val LocalFocusTitle = compositionLocalOf<String?> { null }
+private val LocalFocusReporter = compositionLocalOf<((String, Int, Boolean) -> Unit)?> { null }
+
 /** 行骨架：标题/摘要/尾部三槽，禁用时文字手动切 colors.disabled（库只控点击反馈）。 */
 @Composable
 private fun RowScaffold(
@@ -601,8 +615,22 @@ private fun RowScaffold(
     trailing: @Composable () -> Unit = {},
 ) {
     val colors = CouiPageDefaults.themeColors()
+    val focusTitle = LocalFocusTitle.current
+    val focusReporter = LocalFocusReporter.current
+    val focusNeedle = focusTitle?.trim().orEmpty()
+    val focusModifier = if (focusNeedle.isEmpty() || focusReporter == null) Modifier else Modifier.onGloballyPositioned { coords ->
+        val row = title.trim()
+        if (row.isNotEmpty()) {
+            val rep = focusReporter
+            if (row.equals(focusNeedle, ignoreCase = true)) {
+                rep(title, coords.positionInRoot().y.toInt(), true)
+            } else if (row.contains(focusNeedle, ignoreCase = true) || focusNeedle.contains(row, ignoreCase = true)) {
+                rep(title, coords.positionInRoot().y.toInt(), false)
+            }
+        }
+    }
     Item(
-        modifier = modifier,
+        modifier = modifier.then(focusModifier),
         icon = icon,
         onClick = onClick,
         enabled = enabled,
@@ -1259,7 +1287,7 @@ private fun FeaturesPage(
     colors: CouiPageColors,
     query: String,
     onOpen: (Detail) -> Unit,
-    onOpenSetting: (SearchTarget) -> Unit,
+    onOpenSetting: (SearchTarget, String) -> Unit,
 ) {
     // 状态栏用库里自带的电池；原子岛与歌词用自绘线稿（同一套规格：1.75 线宽、圆头端点、无填充）
     val entries = listOf(
@@ -1286,7 +1314,7 @@ private fun FeaturesPage(
         Column(Modifier.fillMaxWidth().padding(32.dp)) {
             Text(text = "没有匹配的功能或设置", kind = CouiTextKind.ItemTitle, color = colors.title)
             Text(
-                text = "换个关键词试试，例如「原子岛歌词」「时钟」，或键名「sb_side_icons」。",
+                text = "换个关键词试试，例如「原子岛歌词」「时钟」，或键名「cc_glass_style」。",
                 kind = CouiTextKind.ItemSummary,
                 color = colors.summary,
             )
@@ -1332,7 +1360,7 @@ private fun FeaturesPage(
                             modifier = Modifier.size(CouiPageDefaults.iconSize),
                         )
                     },
-                    onClick = { onOpenSetting(entry.target) },
+                    onClick = { onOpenSetting(entry.target, entry.title) },
                 ) {
                     RowValue(entry.target.label)
                     RowChevron()
@@ -1340,6 +1368,10 @@ private fun FeaturesPage(
                 if (index != settingMatches.lastIndex) Divider(startIndent = dividerIndent)
             }
         }
+    }
+    // 搜索结果多时最后几条不能被底部导航/FAB 盖住（留出可点区域）
+    if (needle.isNotEmpty()) {
+        Spacer(Modifier.height(120.dp))
     }
 }
 
@@ -2019,6 +2051,7 @@ private fun DetailPage(
     detail: Detail,
     colors: CouiPageColors,
     ready: Boolean,
+    focus: String? = null,
     onBack: () -> Unit,
     onRestart: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -2027,6 +2060,34 @@ private fun DetailPage(
 ) {
     val dark = CouiTheme.isDark
     val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    var contentTop by remember { mutableIntStateOf(0) }
+    var focusExact by remember(focus) { mutableStateOf<Int?>(null) }
+    var focusLoose by remember(focus) { mutableStateOf<Int?>(null) }
+    var focusSettled by remember(focus) { mutableStateOf(false) }
+    var focusDone by remember(focus) { mutableStateOf(false) }
+    LaunchedEffect(focus) {
+        focusSettled = false
+        focusDone = false
+        focusExact = null
+        focusLoose = null
+        if (focus.isNullOrBlank()) {
+            focusSettled = true
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        withFrameNanos { }
+        withFrameNanos { }
+        focusSettled = true
+    }
+    LaunchedEffect(focus, focusSettled, focusExact, focusLoose) {
+        if (focus.isNullOrBlank() || !focusSettled || focusDone) return@LaunchedEffect
+        val y = focusExact ?: focusLoose ?: return@LaunchedEffect
+        focusDone = true
+        val pad = with(density) { 14.dp.roundToPx() }
+        withFrameNanos { }
+        scrollState.animateScrollTo((y - pad).coerceAtLeast(0))
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize().background(colors.background),
         containerColor = colors.background,
@@ -2056,22 +2117,37 @@ private fun DetailPage(
             )
         },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .couiVerticalScroll(scrollState, overscrollEffect = rememberCouiOverscrollEffect())
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .padding(bottom = CouiPageDefaults.groupSpacing),
+        CompositionLocalProvider(
+            LocalFocusTitle provides focus,
+            LocalFocusReporter provides { _, rootY, exact ->
+                if (!focus.isNullOrBlank() && !focusDone) {
+                    val rel = rootY - contentTop + scrollState.value
+                    if (exact) {
+                        if (focusExact == null) focusExact = rel
+                    } else if (focusLoose == null) {
+                        focusLoose = rel
+                    }
+                }
+            },
         ) {
-        if (!ready && detail != Detail.Licenses) NotConnectedCard(colors)
-            when (detail) {
-                Detail.StatusBar -> StatusDetail(colors, ready)
-                Detail.ControlCenter -> ControlCenterDetail(colors, ready)
-                Detail.Island -> IslandDetail(colors, ready)
-                Detail.Lyrics -> LyricsDetail(colors, ready)
-                Detail.NotifyIsland -> NotifyDetail(colors, ready, onOpenApps)
-                Detail.Licenses -> LicensesPage(colors)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .couiVerticalScroll(scrollState, overscrollEffect = rememberCouiOverscrollEffect())
+                    .onGloballyPositioned { contentTop = it.positionInRoot().y.toInt() }
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .padding(bottom = CouiPageDefaults.groupSpacing),
+            ) {
+                if (!ready && detail != Detail.Licenses) NotConnectedCard(colors)
+                when (detail) {
+                    Detail.StatusBar -> StatusDetail(colors, ready)
+                    Detail.ControlCenter -> ControlCenterDetail(colors, ready)
+                    Detail.Island -> IslandDetail(colors, ready)
+                    Detail.Lyrics -> LyricsDetail(colors, ready)
+                    Detail.NotifyIsland -> NotifyDetail(colors, ready, onOpenApps)
+                    Detail.Licenses -> LicensesPage(colors)
+                }
             }
         }
     }
@@ -2117,18 +2193,6 @@ private fun StatusDetail(colors: CouiPageColors, ready: Boolean) {
     var sbScaleBattery by remember { mutableFloatStateOf(Remote.number("sb_scale_battery", 100, 70, 130).toFloat()) }
     var sbGapSignalWifi by remember { mutableFloatStateOf(Remote.number("sb_gap_signal_wifi", 0, -3, 10).toFloat()) }
     var sbGapWifiBattery by remember { mutableFloatStateOf(Remote.number("sb_gap_wifi_battery", 0, -3, 10).toFloat()) }
-    var sideOn by remember { mutableStateOf(Remote.flag("sb_side_icons", false)) }
-    var sideDnd by remember { mutableStateOf(Remote.flag("sb_side_dnd", true)) }
-    var sideAlarm by remember { mutableStateOf(Remote.flag("sb_side_alarm", true)) }
-    var sideBt by remember { mutableStateOf(Remote.flag("sb_side_bt", true)) }
-    var sideNet by remember { mutableStateOf(Remote.flag("sb_side_net", false)) }
-    var sideLocation by remember { mutableStateOf(Remote.flag("sb_side_location", false)) }
-    var sideVpn by remember { mutableStateOf(Remote.flag("sb_side_vpn", false)) }
-    var sideGap by remember { mutableFloatStateOf(Remote.number("sb_side_gap", 6, 0, 24).toFloat()) }
-    var sideSpacing by remember { mutableFloatStateOf(Remote.number("sb_side_spacing", 4, 0, 16).toFloat()) }
-    var sideScale by remember { mutableFloatStateOf(Remote.number("sb_side_scale", 100, 60, 130).toFloat()) }
-    var sideY by remember { mutableFloatStateOf(Remote.number("sb_side_y", 0, -8, 8).toFloat()) }
-
     Group(colors = colors) {
         SwitchRow("仿 iOS 状态栏", "左边时钟、右边信号与电量；关掉立即回到系统原样", enabled, ready) { v ->
             if (Remote.put("enabled", if (v) "1" else "0")) enabled = v
@@ -2406,119 +2470,6 @@ private fun StatusDetail(colors: CouiPageColors, ready: Boolean) {
         ) { v ->
             if (Remote.put("sb_hotspot_icon", if (v) "1" else "0")) sbHotspotIcon = v
         }
-    }
-
-    Group(title = "时钟右侧图标", colors = colors) {
-        SwitchRow(
-            "时钟右侧图标",
-            "把勿扰、闹钟、蓝牙、网速、定位、VPN 移到时间右边，可调距离/间距/缩放/垂直偏移；关闭恢复原位置",
-            sideOn,
-            ready && enabled,
-        ) { v ->
-            if (Remote.put("sb_side_icons", if (v) "1" else "0")) sideOn = v
-        }
-        Divider()
-        SwitchRow(
-            "勿扰",
-            "勿扰模式开启时显示",
-            sideDnd,
-            ready && enabled && sideOn,
-        ) { v ->
-            if (Remote.put("sb_side_dnd", if (v) "1" else "0")) sideDnd = v
-        }
-        Divider()
-        SwitchRow(
-            "闹钟",
-            "设了闹钟时显示",
-            sideAlarm,
-            ready && enabled && sideOn,
-        ) { v ->
-            if (Remote.put("sb_side_alarm", if (v) "1" else "0")) sideAlarm = v
-        }
-        Divider()
-        SwitchRow(
-            "蓝牙",
-            "蓝牙开启/连接时显示",
-            sideBt,
-            ready && enabled && sideOn,
-        ) { v ->
-            if (Remote.put("sb_side_bt", if (v) "1" else "0")) sideBt = v
-        }
-        Divider()
-        SwitchRow(
-            "网速",
-            "显示当前网速文字（如 0K/s）",
-            sideNet,
-            ready && enabled && sideOn,
-        ) { v ->
-            if (Remote.put("sb_side_net", if (v) "1" else "0")) sideNet = v
-        }
-        Divider()
-        SwitchRow(
-            "定位",
-            "有应用使用定位时显示",
-            sideLocation,
-            ready && enabled && sideOn,
-        ) { v ->
-            if (Remote.put("sb_side_location", if (v) "1" else "0")) sideLocation = v
-        }
-        Divider()
-        SwitchRow(
-            "VPN",
-            "正在走代理时显示",
-            sideVpn,
-            ready && enabled && sideOn,
-        ) { v ->
-            if (Remote.put("sb_side_vpn", if (v) "1" else "0")) sideVpn = v
-        }
-        Divider()
-        SliderBlock(
-            title = "与时间距离",
-            valueText = "${sideGap.roundToInt()} dp",
-            pos = sideGap,
-            range = 0f..24f,
-            steps = 23,
-            enabled = ready && enabled && sideOn,
-            onChange = { sideGap = it },
-            onFinish = { Remote.put("sb_side_gap", sideGap.roundToInt().toString()) },
-            onReset = { sideGap = 6f; Remote.put("sb_side_gap", "6") },
-        )
-        Divider()
-        SliderBlock(
-            title = "图标间距",
-            valueText = "${sideSpacing.roundToInt()} dp",
-            pos = sideSpacing,
-            range = 0f..16f,
-            steps = 15,
-            enabled = ready && enabled && sideOn,
-            onChange = { sideSpacing = it },
-            onFinish = { Remote.put("sb_side_spacing", sideSpacing.roundToInt().toString()) },
-            onReset = { sideSpacing = 4f; Remote.put("sb_side_spacing", "4") },
-        )
-        Divider()
-        SliderBlock(
-            title = "图标缩放",
-            valueText = "${sideScale.roundToInt()}%",
-            pos = sideScale,
-            range = 60f..130f,
-            steps = 69,
-            enabled = ready && enabled && sideOn,
-            onChange = { sideScale = it },
-            onFinish = { Remote.put("sb_side_scale", sideScale.roundToInt().toString()) },
-            onReset = { sideScale = 100f; Remote.put("sb_side_scale", "100") },
-        )
-        Divider()
-        SliderBlock(
-            title = "垂直偏移",
-            valueText = "${sideY.roundToInt()} dp",
-            pos = sideY,
-            range = -8f..8f,
-            steps = 15,
-            enabled = ready && enabled && sideOn,
-            onChange = { sideY = it },
-            onFinish = { Remote.put("sb_side_y", sideY.roundToInt().toString()) },
-            onReset = { sideY = 0f; Remote.put("sb_side_y", "0") },
-        )
     }
 
     Footer(
