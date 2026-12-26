@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.40"
+private const val VERSION = "v4.41"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -2062,31 +2062,25 @@ private fun DetailPage(
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
     var contentTop by remember { mutableIntStateOf(0) }
-    var focusExact by remember(focus) { mutableStateOf<Int?>(null) }
-    var focusLoose by remember(focus) { mutableStateOf<Int?>(null) }
-    var focusSettled by remember(focus) { mutableStateOf(false) }
+    // 搜索跳转：记录命中行的 rootY（不是相对偏移），等内容列/行都完成布局后再算滚动位置，
+    // 避免第一帧 contentTop=0 导致算错或没滚。
+    var focusExactRaw by remember(focus) { mutableStateOf<Int?>(null) }
+    var focusLooseRaw by remember(focus) { mutableStateOf<Int?>(null) }
     var focusDone by remember(focus) { mutableStateOf(false) }
     LaunchedEffect(focus) {
-        focusSettled = false
         focusDone = false
-        focusExact = null
-        focusLoose = null
-        if (focus.isNullOrBlank()) {
-            focusSettled = true
-            return@LaunchedEffect
-        }
-        withFrameNanos { }
-        withFrameNanos { }
-        withFrameNanos { }
-        focusSettled = true
+        focusExactRaw = null
+        focusLooseRaw = null
     }
-    LaunchedEffect(focus, focusSettled, focusExact, focusLoose) {
-        if (focus.isNullOrBlank() || !focusSettled || focusDone) return@LaunchedEffect
-        val y = focusExact ?: focusLoose ?: return@LaunchedEffect
+    LaunchedEffect(focus, contentTop, focusExactRaw, focusLooseRaw) {
+        if (focus.isNullOrBlank() || focusDone) return@LaunchedEffect
+        val raw = focusExactRaw ?: focusLooseRaw ?: return@LaunchedEffect
+        if (contentTop <= 0) return@LaunchedEffect
         focusDone = true
         val pad = with(density) { 14.dp.roundToPx() }
         withFrameNanos { }
-        scrollState.animateScrollTo((y - pad).coerceAtLeast(0))
+        val target = (raw - contentTop + scrollState.value - pad).coerceAtLeast(0)
+        scrollState.animateScrollTo(target)
     }
     Scaffold(
         modifier = Modifier.fillMaxSize().background(colors.background),
@@ -2121,11 +2115,10 @@ private fun DetailPage(
             LocalFocusTitle provides focus,
             LocalFocusReporter provides { _, rootY, exact ->
                 if (!focus.isNullOrBlank() && !focusDone) {
-                    val rel = rootY - contentTop + scrollState.value
                     if (exact) {
-                        if (focusExact == null) focusExact = rel
-                    } else if (focusLoose == null) {
-                        focusLoose = rel
+                        if (focusExactRaw == null) focusExactRaw = rootY
+                    } else if (focusLooseRaw == null) {
+                        focusLooseRaw = rootY
                     }
                 }
             },
