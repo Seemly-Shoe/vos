@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.51"
+private const val VERSION = "v4.52"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -167,6 +167,8 @@ class SettingsActivity : ComponentActivity() {
         // 界面首帧就会读通知岛的设置（主页的开关状态），必须在 setContent 之前初始化，
         // 否则 NotifySettings.prefs() 还是 null，直接空指针崩。
         NotifySettings.init(this)
+        // 打开设置时自动尝试拉起控制中心插件主进程（不重启 SystemUI/手机；供临时 root 仅能软重启的环境恢复插件 hooks）
+        autoStartCcPlugin()
         setContent {
             CouiTheme(darkTheme = isSystemInDarkTheme()) {
                 ProvideCouiMenuBackdrop { source ->
@@ -3502,6 +3504,30 @@ private suspend fun hasRoot(): Boolean = withContext(Dispatchers.IO) {
     } catch (t: Throwable) {
         false
     }
+}
+
+private var pluginAutoTried = false
+
+/** v4.52：打开设置时自动拉起 com.vivo.systemuiplugin 主进程（不重启任何进程/系统），结果写 plugin-start.log。 */
+private fun autoStartCcPlugin() {
+    if (pluginAutoTried) return
+    pluginAutoTried = true
+    Thread {
+        try {
+            val log = "/sdcard/Download/DSH-Go/iOSBar/plugin-start.log"
+            val cmd = "mkdir -p /sdcard/Download/DSH-Go/iOSBar; " +
+                "echo \"=== auto \$(date) ===\" >> ${log}; " +
+                "ps -A 2>/dev/null | grep -iE 'systemui|vivo.system' >> ${log} 2>/dev/null; " +
+                "echo \"-- start provider --\" >> ${log}; " +
+                "(content query --uri content://com.vivo.systemuiplugin/ 2>&1 | head -3 >> ${log}) & " +
+                "(am startservice -n com.vivo.systemuiplugin/com.vivo.systemuiplugin.systemui.qs.VivoQSCenterPluginImpl 2>&1 | head -2 >> ${log}) & " +
+                "(am startservice -n com.vivo.systemuiplugin/com.vivo.systemuiplugin.systemui.qs.VivoQSFragment 2>&1 | head -2 >> ${log}) & " +
+                "sleep 2; echo \"-- after --\" >> ${log}; " +
+                "ps -A 2>/dev/null | grep -iE 'systemui|vivo.system' >> ${log} 2>/dev/null; true"
+            ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start().waitFor()
+        } catch (_: Throwable) {
+        }
+    }.start()
 }
 
 private fun restartSystemUi() {
