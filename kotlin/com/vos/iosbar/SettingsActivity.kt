@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.50"
+private const val VERSION = "v4.51"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -525,7 +525,7 @@ private fun Shell() {
         onDismissRequest = { restartAsk = false },
         placement = CouiDialogPlacement.Center,
         title = "重启系统界面？",
-        message = "只重启状态栏所在的系统界面，不是重启手机，也不会清除任何数据。屏幕会闪一下，几秒后恢复。\n\n注意：控制中心插件（com.vivo.systemuiplugin）不会被杀——它不会随系统界面自动重启；控制中心相关新改动请重启手机一次生效。",
+        message = "软重启：先拉起控制中心插件进程（com.vivo.systemuiplugin），再重启状态栏所在的系统界面，不是重启手机，不会清除数据。屏幕会闪一下，几秒后恢复。",
         confirmAction = CouiDialogAction(
             text = "重启",
             onClick = {
@@ -3295,7 +3295,7 @@ private fun SettingsPage(
     Group(title = "工具", colors = colors) {
         LinkRow(
             title = "重启系统界面",
-            summary = if (checking) "正在检查 root 权限…" else "只重启系统界面，不杀控制中心插件；控制中心改动不生效请重启手机",
+            summary = if (checking) "正在检查 root 权限…" else "软重启：拉起控制中心插件进程并重启系统界面，不重启手机；控制中心改动不生效点这里",
             onClick = onRestart,
         )
         Divider()
@@ -3506,11 +3506,18 @@ private suspend fun hasRoot(): Boolean = withContext(Dispatchers.IO) {
 
 private fun restartSystemUi() {
     try {
-        // 只重启系统界面（不杀控制中心插件主进程：插件被 killed 后不会随 SystemUI 自动拉起，
-        // 会导致控制中心原生改造全部失效，只能重启手机恢复）。插件侧代码更新请重启手机。
+        // 只软重启：不杀控制中心插件主进程（杀了不会自动回来，且临时 root 不能重启手机）。
+        // 先通过插件导出的 SystemUIProvider 把 com.vivo.systemuiplugin 主进程拉起来（加载新模块），
+        // 再重启 SystemUI 让它重新绑定插件；并写诊断日志便于核对。
         val log = "/sdcard/Download/DSH-Go/iOSBar/restart-diag.log"
         val cmd = "mkdir -p /sdcard/Download/DSH-Go/iOSBar; " +
             "echo \"=== restart \$(date) ===\" >> ${log}; " +
+            "ps -A 2>/dev/null | grep -iE 'systemui|vivo.system' >> ${log} 2>/dev/null; " +
+            "echo \"-- start plugin provider --\" >> ${log}; " +
+            "(content query --uri content://com.vivo.systemuiplugin/ 2>&1 | head -3 >> ${log}) & " +
+            "(am startservice -n com.vivo.systemuiplugin/com.vivo.systemuiplugin.systemui.qs.VivoQSCenterPluginImpl 2>&1 | head -2 >> ${log}) & " +
+            "sleep 2; echo \"-- after plugin start --\" >> ${log}; " +
+            "ps -A 2>/dev/null | grep -iE 'systemui|vivo.system' >> ${log} 2>/dev/null; " +
             "for p in /proc/[0-9]*; do " +
             "c=\$(tr '\\000' ' ' < \$p/cmdline 2>/dev/null); n=\$(cat \$p/comm 2>/dev/null); " +
             "case \"\$c\" in *:island*|*com.vivo.systemuiplugin*) continue;; esac; " +
