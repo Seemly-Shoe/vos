@@ -202,6 +202,18 @@ public final class CcRef {
             } catch (Throwable t) {
                 sb.append(" glass=!").append(shortEx(t));
             }
+            // v4.40：真实原生 SuperQS/Header 结构 one-shot 探测（只读日志；默认开，Conf cc_native_probe 可关）。
+            try {
+                sb.append(" probe=").append(CcNativeProbe.install(module, hostCl));
+            } catch (Throwable t) {
+                sb.append(" probe=!").append(shortEx(t));
+            }
+            // v4.42：原生 SuperQS rvFirst 重排（滑块移到左侧/sound+BT 右侧；displayItems + LayoutItem.slot）。
+            try {
+                sb.append(" reorder=").append(CcNativeReorder.install(module, hostCl));
+            } catch (Throwable t) {
+                sb.append(" reorder=!").append(shortEx(t));
+            }
         }
 
         log(sb.toString());

@@ -51,6 +51,8 @@ final class CcNativeGlass {
     private static final String CLS_TILE_BASE =
             "com.vivo.systemuiplugin.systemui.qs.tileimpl.os7.VivoBaseQSTileViewImpl";
     private static final String CLS_SEEKBAR = "com.vivo.systemuiplugin.systemui.qs.ui.VivoQsSeekBar";
+    private static final String CLS_PANEL_TILE =
+            "com.vivo.systemuiplugin.systemui.qs.tileimpl.os7.VivoSuperQSPanelTileViewImpl";
     private static final String CLS_ICON_IMPL =
             "com.vivo.systemuiplugin.android.systemui.qs.tileimpl.VivoQSIconViewImpl";
 
@@ -59,6 +61,7 @@ final class CcNativeGlass {
     private static final String SUFFIX_GROUP = "VivoSuperQSGroupTileViewImpl";
     private static final String SUFFIX_CONNECT = "VivoSuperQSConnectGroupTileViewImpl";
     private static final String SUFFIX_VOL_GROUP = "VivoSuperQSVolumeGroupTileViewImpl";
+    private static final String SUFFIX_GROUP_ITEM = "VivoSuperQSGroupItemTileViewImpl";
 
     // iOS 26 风格颜色
     private static final int CARD_ACTIVE = 0xF20A84FF;
@@ -93,6 +96,7 @@ final class CcNativeGlass {
     private static volatile boolean loggedTile;
     private static volatile boolean loggedGroup;
     private static volatile boolean loggedSlider;
+    private static volatile boolean loggedBgHidden;
     private static volatile int lastStyle = -1;
     private static volatile int lastRadius = -1;
     private static volatile boolean lastHideLabels;
@@ -146,6 +150,7 @@ final class CcNativeGlass {
         }
         boolean tileOk = false;
         boolean sliderOk = false;
+        boolean bgHookOk = false;
         Throwable last = null;
         // A) 磁贴基类（自带 onAttached/onState；子类均 invoke-super）
         try {
@@ -211,6 +216,26 @@ final class CcNativeGlass {
         } catch (Throwable t) {
             last = t;
         }
+        // C) 原生白色圆底：VivoSuperQSPanelTileViewImpl.updateBgColor 会把 iconView 背景重设成
+        // getIconCircleColorFromParams()（白圆），在我们的 apply 之后再次覆盖；hook 它并在 proceed 后重新隐藏。
+        try {
+            Class<?> pt = Class.forName(CLS_PANEL_TILE, false, hostCl);
+            Method upd = declaredMethod(pt, "updateBgColor");
+            if (upd != null) {
+                module.hook(upd).setExceptionMode(ExceptionMode.PROTECTIVE).intercept(chain -> {
+                    Object r = chain.proceed();
+                    try {
+                        Object self = chain.getThisObject();
+                        if (self instanceof View) onNativeBgColor((View) self);
+                    } catch (Throwable ignored) {
+                    }
+                    return r;
+                });
+                bgHookOk = true;
+            }
+        } catch (Throwable t) {
+            if (last == null) last = t;
+        }
         if (!tileOk && !sliderOk) {
             String s = last == null ? "unknown" : last.getClass().getSimpleName();
             log("install=fail tile=0 slider=0 err=" + s);
@@ -223,6 +248,7 @@ final class CcNativeGlass {
         lastHideLabels = hideLabels();
         subscribeConf();
         log("install=ok tile=" + (tileOk ? 1 : 0) + " slider=" + (sliderOk ? 1 : 0)
+                + " bgHook=" + (bgHookOk ? 1 : 0)
                 + " enabled=" + lastEnabled + " style=" + lastStyle + " r=" + lastRadius
                 + " labels=" + (lastHideLabels ? "hide" : "show")
                 + " cl=" + hostCl.getClass().getSimpleName()
@@ -442,7 +468,8 @@ final class CcNativeGlass {
             String cn = v.getClass().getName();
             boolean std = isStandardClass(cn);
             boolean grp = isGroupClass(cn);
-            if (!std && !grp) return;
+            boolean gi = isGroupItemClass(cn);
+            if (!std && !grp && !gi) return;
             TRACKED.add(v);
             scheduleWatchdog();
             boolean on = enabled();
@@ -455,7 +482,8 @@ final class CcNativeGlass {
             boolean night = isNight(v);
             int state = readState(v);
             if (std) applyStandard(v, cn, night, state);
-            else applyGroup(v, cn, night, state);
+            else if (grp) applyGroup(v, cn, night, state);
+            else applyGroupItem(v, cn);
         } catch (Throwable t) {
             logRate("apply-err", "apply err " + t);
         }
@@ -479,10 +507,8 @@ final class CcNativeGlass {
         View iconFrame = (View) getField(v, "iconFrame");
         View iconView = (View) getField(v, "iconView");
         TextView labelView = (TextView) getField(v, "labelView");
-        if (bgView != null) bgView.setAlpha(0f);
-        if (iconFrame != null) iconFrame.setBackgroundColor(Color.TRANSPARENT);
+        hideNativeCircle(v);
         if (iconView != null) {
-            iconView.setBackgroundColor(Color.TRANSPARENT);
             iconView.setAlpha(iconAlpha);
             updateIconColor(iconView, fg);
         }
@@ -491,6 +517,7 @@ final class CcNativeGlass {
             labelView.setAlpha(hide ? 0f : labelAlpha);
         }
         APPLIED.add(v);
+        logBgHidden(cn);
         if (!loggedTile) {
             loggedTile = true;
             log("first apply tile cls=" + cn + " night=" + night + " state=" + state
@@ -505,19 +532,70 @@ final class CcNativeGlass {
         int rad = radius();
         Orig o = origFor(v);
         if (!o.captured) {
-            o.rootBg = v.getBackground();
-            o.rootBgCaptured = true;
-            captureOutline(v, o);
-            o.captured = true;
+            captureTileOrig(v, o);
         }
         v.setBackground(makeCard(v, night, state, st, rad));
         applyRoundOutline(v, o, rad);
+        // 组根自己的原生背景/白色圆底隐藏；子 tile 的卡片/图标由各自处理，不隐藏子 View。
+        hideNativeCircle(v);
         APPLIED.add(v);
+        logBgHidden(cn);
         if (!loggedGroup) {
             loggedGroup = true;
             log("first apply group cls=" + cn + " night=" + night + " state=" + state
                     + " style=" + st + " r=" + rad + " tracked=" + trackedCount());
         }
+    }
+
+    /**
+     * 组内子 tile（VivoSuperQSGroupItemTileViewImpl，ConnectGroup / VolumeGroup 的子项）：
+     * 只隐藏其原生圆形底（bgView::VivoEffectSimpleView setIsCircle(true) + iconView 背景），
+     * 不铺根卡、不改文字/图标色/子卡片，彩色图标直接落在组根玻璃卡上。
+     */
+    private static void applyGroupItem(View v, String cn) {
+        Orig o = origFor(v);
+        if (!o.captured) captureTileOrig(v, o);
+        hideNativeCircle(v);
+        APPLIED.add(v);
+        logBgHidden(cn);
+    }
+
+    /** 隐藏原生图标白圆：bgView (VivoEffectSimpleView) alpha=0，iconFrame/iconView 背景置 null。 */
+    private static void hideNativeCircle(View v) {
+        try {
+            View bgView = (View) getField(v, "bgView");
+            if (bgView != null) bgView.setAlpha(0f);
+            View iconFrame = (View) getField(v, "iconFrame");
+            if (iconFrame != null) iconFrame.setBackground(null);
+            View iconView = (View) getField(v, "iconView");
+            if (iconView != null) iconView.setBackground(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** VivoSuperQSPanelTileViewImpl.updateBgColor() 之后：原生会把 iconView 背景重设为白色圆形。 */
+    private static void onNativeBgColor(View v) {
+        try {
+            if (v == null || !enabled()) return;
+            String cn = v.getClass().getName();
+            if (!isStandardClass(cn) && !isGroupClass(cn) && !isGroupItemClass(cn)) return;
+            TRACKED.add(v);
+            scheduleWatchdog();
+            Orig o;
+            synchronized (ORIG) {
+                o = ORIG.get(v);
+            }
+            // 只有已经记录过原值（已 apply 过）才立即隐藏，避免把原始白圆当成“原值”记录。
+            if (o != null && o.captured) hideNativeCircle(v);
+            scheduleApply(v);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void logBgHidden(String cn) {
+        if (loggedBgHidden) return;
+        loggedBgHidden = true;
+        log("bg hidden n=" + APPLIED.size() + " cls=" + cn);
     }
 
     /** 三种材质：0 玻璃白（保持原样）、1 清透磨砂、2 柔光玻璃；按明暗/状态给卡片。 */
@@ -697,7 +775,7 @@ final class CcNativeGlass {
                 } catch (Throwable ignored) {
                 }
             }
-            if (!isStandardClass(cn)) return;
+            if (!isStandardClass(cn) && !isGroupClass(cn) && !isGroupItemClass(cn)) return;
             View bgView = (View) getField(v, "bgView");
             if (bgView != null) bgView.setAlpha(o.bgAlpha);
             View iconFrame = (View) getField(v, "iconFrame");
@@ -706,12 +784,16 @@ final class CcNativeGlass {
             if (iconView != null) {
                 if (o.iconViewBgCaptured) iconView.setBackground(o.iconViewBg);
                 iconView.setAlpha(o.iconAlpha);
-                updateIconColor(iconView, nativeIconColor(iconView, readState(v), isNight(v)));
+                if (isStandardClass(cn)) {
+                    updateIconColor(iconView, nativeIconColor(iconView, readState(v), isNight(v)));
+                }
             }
-            TextView labelView = (TextView) getField(v, "labelView");
-            if (labelView != null && o.labelCaptured) {
-                labelView.setAlpha(o.labelAlpha);
-                labelView.setTextColor(o.labelColor);
+            if (isStandardClass(cn)) {
+                TextView labelView = (TextView) getField(v, "labelView");
+                if (labelView != null && o.labelCaptured) {
+                    labelView.setAlpha(o.labelAlpha);
+                    labelView.setTextColor(o.labelColor);
+                }
             }
         } catch (Throwable t) {
             logRate("restore-err", "restore err " + t);
@@ -768,6 +850,10 @@ final class CcNativeGlass {
 
     private static boolean isGroupClass(String cn) {
         return cn.endsWith(SUFFIX_GROUP) || cn.endsWith(SUFFIX_CONNECT) || cn.endsWith(SUFFIX_VOL_GROUP);
+    }
+
+    private static boolean isGroupItemClass(String cn) {
+        return cn.endsWith(SUFFIX_GROUP_ITEM);
     }
 
     private static boolean isSliderClass(String cn) {

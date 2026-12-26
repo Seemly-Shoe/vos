@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.41"
+private const val VERSION = "v4.42"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -1397,6 +1397,7 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
     var ios by remember { mutableStateOf(prefs.getBoolean("ios_interaction", true)) }
     var music by remember { mutableStateOf(prefs.getBoolean("music_card_custom", false)) }
     var nativeGlass by remember { mutableStateOf(Remote.flag("cc_native_glass", true)) }
+    var nativeReorder by remember { mutableStateOf(Remote.flag("cc_native_reorder", true)) }
     var nativeHeader by remember { mutableStateOf(Remote.flag("cc_native_header", true)) }
     var glassStyle by remember { mutableIntStateOf(Remote.number("cc_glass_style", 0, 0, 2)) }
     var glassRadius by remember { mutableFloatStateOf(Remote.number("cc_glass_radius", 22, 16, 30).toFloat()) }
@@ -1422,6 +1423,15 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
             ready && custom,
         ) { v ->
             if (Remote.put("cc_native_glass", if (v) "1" else "0")) nativeGlass = v
+        }
+        Divider()
+        SwitchRow(
+            "原生磁贴重排",
+            "把亮度/音量滑块移到音乐卡下方左侧，振动/静音与蓝牙放右列（在系统原生控件上重排布局）",
+            nativeReorder,
+            ready && custom && nativeGlass,
+        ) { v ->
+            if (Remote.put("cc_native_reorder", if (v) "1" else "0")) nativeReorder = v
         }
         Divider()
         PickerRow(
