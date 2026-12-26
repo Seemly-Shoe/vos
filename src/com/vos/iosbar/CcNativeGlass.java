@@ -21,6 +21,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -81,6 +82,7 @@ final class CcNativeGlass {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<String, Field> FIELD_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Method> METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Method> SPEC_METHODS = new ConcurrentHashMap<>();
     private static final Map<String, Long> LOG_AT = new ConcurrentHashMap<>();
     private static final Map<View, Long> PENDING = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Orig> ORIG = Collections.synchronizedMap(new WeakHashMap<>());
@@ -490,6 +492,7 @@ final class CcNativeGlass {
     }
 
     private static void applyStandard(View v, String cn, boolean night, int state) {
+        String spec = specOf(v);
         Orig o = origFor(v);
         if (!o.captured) captureTileOrig(v, o);
         int st = style();
@@ -500,7 +503,7 @@ final class CcNativeGlass {
         int fg = fgColor(night, state);
         float labelAlpha = labelAlpha(st, state);
         float iconAlpha = unavailable ? 0.5f : 1f;
-        v.setBackground(makeCard(v, night, state, st, rad));
+        v.setBackground(makeCard(v, spec, night, state, st, rad));
         applyRoundOutline(v, o, rad);
 
         View bgView = (View) getField(v, "bgView");
@@ -534,7 +537,7 @@ final class CcNativeGlass {
         if (!o.captured) {
             captureTileOrig(v, o);
         }
-        v.setBackground(makeCard(v, night, state, st, rad));
+        v.setBackground(makeCard(v, specOf(v), night, state, st, rad));
         applyRoundOutline(v, o, rad);
         // 组根自己的原生背景/白色圆底隐藏；子 tile 的卡片/图标由各自处理，不隐藏子 View。
         hideNativeCircle(v);
@@ -598,15 +601,73 @@ final class CcNativeGlass {
         log("bg hidden n=" + APPLIED.size() + " cls=" + cn);
     }
 
+    /** 读取原生磁贴 spec（flashlight/lower_power_mode/hotspot/...），用于激活态分类配色。 */
+    private static String specOf(View v) {
+        if (v == null) return "";
+        try {
+            Class<?> c = v.getClass();
+            Method m = SPEC_METHODS.get(c);
+            if (m == null) {
+                m = c.getMethod("getSpec");
+                m.setAccessible(true);
+                SPEC_METHODS.put(c, m);
+            }
+            Object r = m.invoke(v);
+            if (r instanceof String) return (String) r;
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object st = getField(v, "mQSTileState");
+            if (st != null) {
+                Object sp = getField(st, "spec");
+                if (sp instanceof String) return (String) sp;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /** 激活态分类色：手电/省电黄、热点绿、专注紫、录屏/截图/锁红、夜间紫蓝，其余 iOS 蓝。 */
+    private static int activeRgb(String spec) {
+        String s = spec == null ? "" : spec.toLowerCase(Locale.US);
+        if (s.contains("flashlight")) return 0xFFD60A;
+        if (s.contains("lower_power") || s.contains("battery") || s.contains("power_save")) return 0xFFD60A;
+        if (s.contains("hotspot")) return 0x30D158;
+        if (s.contains("dnd") || s.contains("focus") || s.contains("zen") || s.contains("moon")) return 0xBF5AF2;
+        if (s.contains("record") || s.contains("screenshot") || s.contains("screen_lock")
+                || s.contains("scanner") || s.contains("camera")) return 0xFF453A;
+        if (s.contains("night") || s.contains("eye") || s.contains("dark")) return 0x5E5CE6;
+        if (s.contains("multi_screen") || s.contains("wireless") || s.contains("cast")) return 0x32ADE6;
+        if (s.contains("location") || s.contains("gps")) return 0x0A84FF;
+        return 0x0A84FF;
+    }
+
     /** 三种材质：0 玻璃白（保持原样）、1 清透磨砂、2 柔光玻璃；按明暗/状态给卡片。 */
-    private static GradientDrawable makeCard(View v, boolean night, int state, int st, int rad) {
+    private static GradientDrawable makeCard(View v, String spec, boolean night, int state, int st, int rad) {
         boolean active = state == 2;
         boolean unavailable = state == 0;
         int top;
         int bottom;
         int stroke;
         boolean gradient = false;
-        if (st == STYLE_CLEAR) {
+        if (active) {
+            int ar = activeRgb(spec);
+            if (st == STYLE_CLEAR) {
+                gradient = true;
+                top = 0xEB000000 | ar;
+                bottom = 0xDE000000 | ar;
+                stroke = 0x99FFFFFF;
+            } else if (st == STYLE_SOFT) {
+                gradient = true;
+                top = 0xE3000000 | ar;
+                bottom = 0xCF000000 | ar;
+                stroke = 0x66FFFFFF;
+            } else {
+                top = 0xF2000000 | ar;
+                bottom = top;
+                stroke = STROKE_ACTIVE;
+            }
+        } else if (st == STYLE_CLEAR) {
             gradient = true;
             if (active) {
                 top = 0xEB0A84FF;
