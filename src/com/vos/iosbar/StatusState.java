@@ -7,6 +7,9 @@ public final class StatusState {
     public String netType = "";          // 当前数据卡制式：5GA / 5G / 4G / 3G / 2G（原始值，显示映射在绘制时做）
     public String carrier = "";
     public int battery = 100;
+    // v4.46 状态栏两行时间第二行数据：电池温度（°C，未知/无效 -999f）、实时功耗（W，未知 -1f）
+    public float batteryTemp = -999f;
+    public float batteryPower = -1f;
     public boolean charging = false;
     public boolean fastCharge = false;
     public boolean powerSave = false;
@@ -39,6 +42,8 @@ public final class StatusState {
         netType = o.netType;
         carrier = o.carrier;
         battery = o.battery;
+        batteryTemp = o.batteryTemp;
+        batteryPower = o.batteryPower;
         charging = o.charging;
         fastCharge = o.fastCharge;
         powerSave = o.powerSave;

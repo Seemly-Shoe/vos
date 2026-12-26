@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.45"
+private const val VERSION = "v4.46"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -2206,6 +2206,10 @@ private fun StatusDetail(colors: CouiPageColors, ready: Boolean) {
     var sbScaleBattery by remember { mutableFloatStateOf(Remote.number("sb_scale_battery", 100, 70, 130).toFloat()) }
     var sbGapSignalWifi by remember { mutableFloatStateOf(Remote.number("sb_gap_signal_wifi", 0, -3, 10).toFloat()) }
     var sbGapWifiBattery by remember { mutableFloatStateOf(Remote.number("sb_gap_wifi_battery", 0, -3, 10).toFloat()) }
+    var sbClock2Line by remember { mutableStateOf(Remote.flag("sb_clock_2line", false)) }
+    var sbLine2Temp by remember { mutableStateOf(Remote.flag("sb_clock_line2_temp", true)) }
+    var sbLine2Power by remember { mutableStateOf(Remote.flag("sb_clock_line2_power", true)) }
+    var sbLine2Size by remember { mutableFloatStateOf(Remote.number("sb_clock_line2_size", 11, 9, 15).toFloat()) }
     Group(colors = colors) {
         SwitchRow("仿 iOS 状态栏", "左边时钟、右边信号与电量；关掉立即回到系统原样", enabled, ready) { v ->
             if (Remote.put("enabled", if (v) "1" else "0")) enabled = v
@@ -2413,6 +2417,48 @@ private fun StatusDetail(colors: CouiPageColors, ready: Boolean) {
             onChange = { sbScaleBattery = it },
             onFinish = { Remote.put("sb_scale_battery", sbScaleBattery.roundToInt().toString()) },
             onReset = { sbScaleBattery = 100f; Remote.put("sb_scale_battery", "100") },
+        )
+    }
+
+    Group(title = "两行时间", colors = colors) {
+        SwitchRow(
+            "两行时间",
+            "时间下方第二行显示电池温度 / 实时功耗（OriLab / HyperChanger 风格）；关闭恢复单行",
+            sbClock2Line,
+            ready && enabled,
+        ) { v ->
+            if (Remote.put("sb_clock_2line", if (v) "1" else "0")) sbClock2Line = v
+        }
+        Divider()
+        SwitchRow(
+            "电池温度",
+            "第二行显示电池温度（如 32.5°C）",
+            sbLine2Temp,
+            ready && enabled && sbClock2Line,
+        ) { v ->
+            if (Remote.put("sb_clock_line2_temp", if (v) "1" else "0")) sbLine2Temp = v
+        }
+        Divider()
+        SwitchRow(
+            "实时功耗",
+            "第二行显示实时功耗（如 0.5W）",
+            sbLine2Power,
+            ready && enabled && sbClock2Line,
+        ) { v ->
+            if (Remote.put("sb_clock_line2_power", if (v) "1" else "0")) sbLine2Power = v
+        }
+        Divider()
+        SliderBlock(
+            title = "第二行字号",
+            summary = "第二行字号 9–15 pt，默认 11",
+            valueText = "${sbLine2Size.roundToInt()} pt",
+            pos = sbLine2Size,
+            range = 9f..15f,
+            steps = 5,
+            enabled = ready && enabled && sbClock2Line,
+            onChange = { sbLine2Size = it },
+            onFinish = { Remote.put("sb_clock_line2_size", sbLine2Size.roundToInt().toString()) },
+            onReset = { sbLine2Size = 11f; Remote.put("sb_clock_line2_size", "11") },
         )
     }
 

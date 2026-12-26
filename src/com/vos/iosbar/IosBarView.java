@@ -302,9 +302,24 @@ final class IosBarView extends View {
         paint.setTextSize(Conf.number("sb_clock_size", 17, 12, 24) * u);
         paint.setTextScaleX(1.046f);
         float tw = paint.measureText(state.time);
+        // v4.46 两行时间：宽度取 max(时间, 第二行)；sb_clock_2line 关 / header / rightOnly → 旧值不变。
+        float blockW = tw;
+        try {
+            if (Conf.flag("sb_clock_2line", false) && !ios26Header && !rightOnly) {
+                String l2 = BarRenderer.clockLine2(state);
+                if (l2 != null && !l2.isEmpty()) {
+                    paint.setTypeface(tf);
+                    paint.setTextSize(Conf.number("sb_clock_line2_size", 11, 9, 15) * u);
+                    paint.setTextScaleX(1f);
+                    float l2w = paint.measureText(l2);
+                    if (l2w > blockW) blockW = l2w;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         float arrow = (state.locationActive && Conf.flag("sys_location", true))
                 ? (4f + 12.6f) * u : 0f;
-        return timeX + tw + arrow + 3.5f * u;
+        return timeX + blockW + arrow + 3.5f * u;
     }
 
     interface TintSource { void poll(IosBarView bar); }

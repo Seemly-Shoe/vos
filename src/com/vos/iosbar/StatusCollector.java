@@ -79,6 +79,11 @@ public final class StatusCollector {
     };
     private boolean hsErrLogged;
 
+    // v4.46 两行时间：功耗读取节流（refresh 1s 一次；电池广播高频到达时不重复 binder）+ 最近一次电压（mV）
+    private static final long POWER_READ_GAP_MS = 900L;
+    private long lastPowerReadAt;
+    private int lastVoltageMv;
+
     public StatusCollector(Context c, StatusState st, Runnable onChange) {
         this.c = c.getApplicationContext();
         this.st = st;
@@ -669,21 +674,102 @@ public final class StatusCollector {
             if (i == null) {
                 i = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             }
-            if (i == null) return;
-            int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-            int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-            int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
-            boolean plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
-            if (level >= 0 && scale > 0) {
-                st.battery = clamp(Math.round(level * 100f / scale), 0, 100);
+            if (i != null) {
+                int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+                boolean plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+                if (level >= 0 && scale > 0) {
+                    st.battery = clamp(Math.round(level * 100f / scale), 0, 100);
+                }
+                st.charging = plugged && (status == BatteryManager.BATTERY_STATUS_CHARGING
+                        || status == BatteryManager.BATTERY_STATUS_FULL);
+                boolean fast;
+                try { fast = com.joelau.notifyisland.charging.FastChargeState.fast; } catch (Throwable t) { fast = false; }
+                st.fastCharge = st.charging && fast;
+                // v4.46 电池温度：EXTRA_TEMPERATURE 单位 0.1°C；缺失/离谱 → -999f 哨兵
+                int tempTenths = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+                if (tempTenths != Integer.MIN_VALUE && tempTenths > -300 && tempTenths < 1500) {
+                    st.batteryTemp = tempTenths / 10f;
+                } else {
+                    st.batteryTemp = -999f;
+                }
+                // 电池电压（mV），供功耗计算；缺失时留待 BatteryManager 属性兜底
+                int volt = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
+                if (volt > 0) lastVoltageMv = volt;
+            } else {
+                st.batteryTemp = -999f;
             }
-        st.charging = plugged && (status == BatteryManager.BATTERY_STATUS_CHARGING
-                || status == BatteryManager.BATTERY_STATUS_FULL);
-        boolean fast;
-        try { fast = com.joelau.notifyisland.charging.FastChargeState.fast; } catch (Throwable t) { fast = false; }
-        st.fastCharge = st.charging && fast;
+            readBatteryPower();
         } catch (Throwable t) {
             Log.w(TAG, "battery read failed", t);
+            st.batteryTemp = -999f;
+            st.batteryPower = -1f;
+        }
+    }
+
+    /**
+     * v4.46 实时功耗（W）：BatteryManager.CURRENT_NOW（µA，失败/为 0 时试 CURRENT_AVERAGE）
+     * × 电池电压（mV，优先最近 battery intent 的 EXTRA_VOLTAGE，其次反射取
+     * BatteryManager.BATTERY_PROPERTY_VOLTAGE（公开 SDK 无此常量，只有厂商/隐藏字段存在时才生效））；
+     * W = abs(currentµA)/1e6 * voltageMv/1000，clamp 0..200；拿不到 → -1f。约 1s 一次，避免高频 binder。
+     */
+    private void readBatteryPower() {
+        long now = SystemClock.uptimeMillis();
+        if (lastPowerReadAt > 0L && now - lastPowerReadAt < POWER_READ_GAP_MS) return;
+        lastPowerReadAt = now;
+        try {
+            BatteryManager bm = c.getSystemService(BatteryManager.class);
+            if (bm == null) {
+                st.batteryPower = -1f;
+                return;
+            }
+            int cur = Integer.MIN_VALUE;
+            try {
+                cur = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            } catch (Throwable ignored) {
+            }
+            int avg = Integer.MIN_VALUE;
+            if (cur == Integer.MIN_VALUE || cur == 0) {
+                try {
+                    avg = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE);
+                } catch (Throwable ignored) {
+                }
+                if (avg != Integer.MIN_VALUE) cur = avg;
+            }
+            if (cur == Integer.MIN_VALUE || (cur == 0 && avg == Integer.MIN_VALUE)) {
+                st.batteryPower = -1f;
+                return;
+            }
+            int volt = lastVoltageMv;
+            if (volt <= 0) volt = batteryVoltageProperty(bm);
+            if (volt <= 0) {
+                st.batteryPower = -1f;
+                return;
+            }
+            double watts = (Math.abs((double) cur) / 1000000.0) * ((double) volt / 1000.0);
+            if (Double.isNaN(watts) || Double.isInfinite(watts)) {
+                st.batteryPower = -1f;
+                return;
+            }
+            float w = (float) watts;
+            if (w < 0f) w = 0f;
+            if (w > 200f) w = 200f;
+            st.batteryPower = w;
+        } catch (Throwable t) {
+            st.batteryPower = -1f;
+        }
+    }
+
+    /** 反射读取 BATTERY_PROPERTY_VOLTAGE（公开 SDK 无此常量；无该字段/取不到返回 -1）。 */
+    private static int batteryVoltageProperty(BatteryManager bm) {
+        try {
+            java.lang.reflect.Field f = BatteryManager.class.getField("BATTERY_PROPERTY_VOLTAGE");
+            int prop = f.getInt(null);
+            int v = bm.getIntProperty(prop);
+            return v > 0 ? v : -1;
+        } catch (Throwable ignored) {
+            return -1;
         }
     }
 

@@ -114,6 +114,38 @@ public final class BarRenderer {
     private static final int YELLOW = 0xFFFFD60A;
     private static final int RED = 0xFFFF453A;
 
+    /**
+     * v4.46 两行时间第二行文本：按 sb_clock_line2_temp / sb_clock_line2_power 与状态数据格式化。
+     * 温度 "32.5°C"、功耗 "0.5W"（均一位小数，Locale.US），用 " · " 连接；都不可用返回 ""。
+     * 注意：这里不读总开关/header/rightOnly，是否显示及测宽由调用方（drawBar / getLeftClusterRight）判断。
+     */
+    static String clockLine2(StatusState st) {
+        if (st == null) return "";
+        try {
+            boolean tempOn = Conf.flag("sb_clock_line2_temp", true);
+            boolean powerOn = Conf.flag("sb_clock_line2_power", true);
+            String temp = "";
+            String power = "";
+            if (tempOn) {
+                float t = st.batteryTemp;
+                if (!Float.isNaN(t) && !Float.isInfinite(t) && t > -900f) {
+                    temp = String.format(Locale.US, "%.1f°C", t);
+                }
+            }
+            if (powerOn) {
+                float w = st.batteryPower;
+                if (!Float.isNaN(w) && !Float.isInfinite(w) && w >= 0f) {
+                    if (w > 200f) w = 200f;
+                    power = String.format(Locale.US, "%.1fW", w);
+                }
+            }
+            if (!temp.isEmpty() && !power.isEmpty()) return temp + " · " + power;
+            return !temp.isEmpty() ? temp : power;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     private BarRenderer() {}
 
     public static void drawBar(Canvas c, float width, BarStyle s, StatusState st,
@@ -162,32 +194,91 @@ public final class BarRenderer {
             float maxDateW = Math.max(70f * u, rightBase - 140f * u - timeX);
             leftText = clip(p, hdrDate, maxDateW);
         }
+        // v4.46 两行时间：仅主状态栏/行 overlay 的时间模式；header 日期模式与锁屏 rightOnly 不画。
+        boolean twoLineOn = false;
+        String line2 = "";
+        float line2SizePx = 0f;
+        float line2W = 0f;
+        Paint line2Paint = null;
+        if (!s.ios26Header && !s.rightOnly && !useDate) {
+            try {
+                if (Conf.flag("sb_clock_2line", false)) line2 = clockLine2(st);
+            } catch (Throwable t) {
+                line2 = "";
+            }
+            if (line2 == null) line2 = "";
+            if (!line2.isEmpty()) {
+                twoLineOn = true;
+                line2SizePx = Conf.number("sb_clock_line2_size", 11, 9, 15) * u;
+                line2Paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                line2Paint.setTypeface(tf);
+                line2Paint.setTextSize(line2SizePx);
+                line2Paint.setTextScaleX(1f);
+                line2Paint.setColor(fg);
+                line2Paint.setTextAlign(Paint.Align.LEFT);
+                if (!s.darkIcons && !clockNoShadow) {
+                    line2Paint.setShadowLayer(2.2f * u, 0f, 0.8f * u, 0x70000000);
+                }
+                line2W = line2Paint.measureText(line2);
+            }
+        }
         float timeW = p.measureText(leftText);
-        // 灵动岛展开时时间不再直接消失：先往左让，实在放不下就等比缩小到放得下
+        float blockW = twoLineOn ? Math.max(timeW, line2W) : timeW;
+        // 灵动岛展开时时间不再直接消失：先往左让，实在放不下就等比缩小到放得下；
+        // 两行时用 max(timeW, line2W) 作为块宽（第二行也不能顶到岛）。
         float drawX = timeX;
         float clkScale = 1f;
         if (s.avoid != null) {
             float limit = s.avoid.left - 4f * u;
             float minX = 2f * u;
-            if (drawX + timeW > limit) drawX = Math.max(minX, limit - timeW);
-            if (drawX + timeW > limit) {
+            if (drawX + blockW > limit) drawX = Math.max(minX, limit - blockW);
+            if (drawX + blockW > limit) {
                 float avail = limit - minX;
-                if (avail > 6f * u && timeW > 1f) {
-                    clkScale = Math.max(0.75f, avail / timeW);
+                if (avail > 6f * u && blockW > 1f) {
+                    clkScale = Math.max(0.75f, avail / blockW);
                     p.setTextSize((useDate ? 17f * u : clockSize * u) * clkScale);
                     timeW = p.measureText(leftText);
-                    drawX = Math.max(minX, limit - timeW);
+                    if (twoLineOn && line2Paint != null) {
+                        line2Paint.setTextSize(line2SizePx * clkScale);
+                        line2W = line2Paint.measureText(line2);
+                    }
+                    blockW = twoLineOn ? Math.max(timeW, line2W) : timeW;
+                    drawX = Math.max(minX, limit - blockW);
                 }
             }
         }
+        // 两行垂直排布：按字高动态取偏移，默认 17u+11u 时约 time 中心 cy-5.2u、line2 中心 cy+7.3u，
+        // 两行视觉间隙约 2.4u、整块垂直居中于 42u 行内；sb_clock_size/line2_size 调大也不重叠。
+        float timeDy = 0f;
+        float line2Dy = 0f;
+        float timeHalf = 0f;
+        float line2Half = 0f;
+        if (twoLineOn) {
+            float ts = clockSize * u * clkScale;
+            float ls = line2SizePx * clkScale;
+            timeHalf = 0.36f * ts;
+            line2Half = 0.36f * ls;
+            float gap = 2.4f * u;
+            timeDy = -(line2Half + 0.5f * gap);
+            line2Dy = timeHalf + 0.5f * gap;
+        }
         if (android.os.SystemClock.uptimeMillis() - lastClockLog > 1500) {
             lastClockLog = android.os.SystemClock.uptimeMillis();
-            IslandGlass.always("sbclock x=" + Math.round(drawX) + " w=" + Math.round(timeW)
+            IslandGlass.always("sbclock x=" + Math.round(drawX) + " w=" + Math.round(blockW)
                     + " limit=" + (s.avoid == null ? -1 : Math.round(s.avoid.left))
-                    + " scale=" + clkScale + " u=" + (Math.round(u * 100f) / 100f));
+                    + " scale=" + clkScale + " u=" + (Math.round(u * 100f) / 100f)
+                    + (twoLineOn ? " l2w=" + Math.round(line2W)
+                    + " l2s=" + (Math.round(line2SizePx * clkScale * 10f) / 10f) : ""));
         }
-        RectF timeRect = new RectF(timeX, cy - 9f * u, timeX + timeW, cy + 9f * u);
-        RectF drawRect = new RectF(drawX, cy - 9f * u, drawX + timeW, cy + 9f * u);
+        RectF timeOnlyRect = new RectF(drawX,
+                twoLineOn ? (cy + timeDy - 9f * u) : (cy - 9f * u),
+                drawX + timeW,
+                twoLineOn ? (cy + timeDy + 9f * u) : (cy + 9f * u));
+        RectF line2Rect = null;
+        if (twoLineOn) {
+            line2Rect = new RectF(drawX, cy + line2Dy - line2Half - 1f * u,
+                    drawX + line2W, cy + line2Dy + line2Half + 1f * u);
+        }
         if (s.rightOnly && s.carrier != null && !s.carrier.isEmpty()) {
             p.setTypeface(tfBold);
             float cSize = Conf.number("sb_carrier_size", 16, 10, 22);
@@ -219,21 +310,32 @@ public final class BarRenderer {
             c.drawText(show, timeX, cy - (p.ascent() + p.descent()) / 2f, p);
             p.clearShadowLayer();
         }
-        if (!hasBarLyric(false) && !clockLyric && !s.rightOnly && !avoided(drawRect, s)) {
+        if (!hasBarLyric(false) && !clockLyric && !s.rightOnly && !avoided(timeOnlyRect, s)) {
             int timeA = Math.round(255 * Math.max(0f, Math.min(1f, s.timeAlpha)));
             if (timeA > 4) {
             p.setAlpha(timeA);
-            c.drawText(leftText, drawX, cy - (p.ascent() + p.descent()) / 2f, p);
+            float timeBase = (cy + timeDy) - (p.ascent() + p.descent()) / 2f;
+            c.drawText(leftText, drawX, timeBase, p);
+            // 第二行（温度/功耗）：白 0.88*timeAlpha、同时间左对齐；与岛相交时仅隐藏第二行（时间仍可显示）
+            if (twoLineOn && line2Paint != null && line2Rect != null && !avoided(line2Rect, s)) {
+                int l2A = Math.round(255f * 0.88f * Math.max(0f, Math.min(1f, s.timeAlpha)));
+                if (l2A > 4) {
+                    line2Paint.setAlpha(l2A);
+                    float l2Base = (cy + line2Dy) - (line2Paint.ascent() + line2Paint.descent()) / 2f;
+                    c.drawText(line2, drawX, l2Base, line2Paint);
+                }
+            }
             if (st.locationActive && Conf.flag("sys_location", true) && !s.ios26Header) {
                 float ah = 6.3f * u; // 12.6pt arrow
-                float arrowCx = drawX + timeW + 4f * u + ah;
-                RectF loc = new RectF(arrowCx - ah, cy - ah,
-                        arrowCx + ah, cy + ah);
+                float arrowCx = drawX + blockW + 4f * u + ah;
+                float arrowCy = twoLineOn ? (cy + timeDy) : cy;
+                RectF loc = new RectF(arrowCx - ah, arrowCy - ah,
+                        arrowCx + ah, arrowCy + ah);
                 // 箭头放不下就不画，别顶到岛上
                 boolean room = s.avoid == null || (arrowCx + ah) <= s.avoid.left - 2f * u;
                 if (room) {
                     if (!LocationAssets.draw(c, loc, fg)) {
-                        drawLocation(c, arrowCx, cy, u, p);
+                        drawLocation(c, arrowCx, arrowCy, u, p);
                     }
                 }
             }
