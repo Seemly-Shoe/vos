@@ -150,7 +150,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.38"
+private const val VERSION = "v4.39"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -322,8 +322,6 @@ private fun Shell() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
     val searchState = rememberCouiSearchBarState(tabs_searching(tab, searching))
     var restartAsk by remember { mutableStateOf(false) }
     var rootAsk by remember { mutableStateOf(false) }
@@ -388,13 +386,9 @@ private fun Shell() {
         searching = false
         query = ""
     }
-    BackHandler(enabled = searchOpen) {
-        searchOpen = false
-        searchQuery = ""
-    }
 
     val scrollState = rememberScrollState()
-    // 搜索弹层关闭后可能要落到「设置」页签里的工具/关于分组：等设置页重新布局两帧再滚过去
+    // 功能页搜索命中「工具/关于」设置项时要落到「设置」页签里的对应分组：等设置页重新布局两帧再滚过去
     var pendingSearchScroll by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(tab, pendingSearchScroll) {
         val mode = pendingSearchScroll ?: return@LaunchedEffect
@@ -404,118 +398,113 @@ private fun Shell() {
         scrollState.scrollTo(if (mode == 1) scrollState.maxValue else 0)
         pendingSearchScroll = null
     }
-    if (searchOpen) {
-        SettingsSearchPage(
-            colors = colors,
-            dark = dark,
-            query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            onBack = {
-                searchOpen = false
-                searchQuery = ""
-            },
-            onPick = { target ->
-                searchOpen = false
-                searchQuery = ""
-                val detail = searchDetail(target)
-                if (detail != null) {
-                    open(detail)
-                } else {
-                    pendingSearchScroll = if (target == SearchTarget.About) 1 else 0
-                    tab = 2
-                }
-            },
-        )
-    } else {
-        val localDensity = LocalDensity.current
-        val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-            canScroll = { scrollState.maxValue > 0 },
-        )
-        Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(behavior.nestedScrollConnection),
-            containerColor = colors.background,
-            topBar = {
-                // 照官方 DemoApp 主页签：CollapsingTopAppBar 的标题是 String，由库自己画，
-                // 展开/收起的字号动画都由库负责（LargeTopAppBar 的标题槽在这版拿不到展开样式）
-                CollapsingTopAppBar(
-                    state = behavior.state,
-                    searchState = searchState,
-                    title = tabs[tab].title,
-                    color = colors.title,
-                    dark = dark,
-                ) {
-                    if (tabs[tab] == Tab.Features) {
-                        SearchBar(
-                            state = searchState,
-                            query = query,
-                            onQueryChange = { query = it },
-                            onExpandedChange = { searching = it; if (!it) query = "" },
-                            onSearch = {},
-                            placeholder = "搜索功能",
-                            cancelText = "取消",
-                            clearDescription = "清除",
-                            dark = dark,
-                        )
-                    }
-                }
-            },
-            bottomBar = {
-                NavigationBar(
-                    items = tabs.mapIndexed { i, t ->
-                        CouiNavigationItem(t.title, icons[i].first, icons[i].second)
-                    },
-                    selectedIndex = tab,
-                    visible = true,
-                    rightAction = CouiNavigationBarAction(
-                        icon = CouiIcons.Outlined.WandSpark,
-                        contentDescription = "重启系统界面",
-                        onClick = { askRestart() },
-                        visible = true,
-                        style = CouiNavigationBarDefaults.coloredActionStyle(),
-                    ),
-                    onSelection = { tab = it },
-                )
-            },
-        ) { padding ->
-            val contentPadding = remember(behavior, padding, localDensity) {
-                behavior.state.contentPadding(padding, localDensity)
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .couiVerticalScroll(scrollState, overscrollEffect = rememberCouiOverscrollEffect())
-                    .padding(contentPadding)
-                    .consumeWindowInsets(padding)
-                    .padding(bottom = CouiPageDefaults.groupSpacing),
+    // 功能页搜索命中的设置项：二级页直接打开；工具/关于切到「设置」页签并滚到对应分组
+    val openSetting: (SearchTarget) -> Unit = { target ->
+        val detail = searchDetail(target)
+        if (detail != null) {
+            open(detail)
+        } else {
+            searching = false
+            query = ""
+            pendingSearchScroll = if (target == SearchTarget.About) 1 else 0
+            tab = 2
+        }
+    }
+    val localDensity = LocalDensity.current
+    val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        canScroll = { scrollState.maxValue > 0 },
+    )
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(behavior.nestedScrollConnection),
+        containerColor = colors.background,
+        topBar = {
+            // 照官方 DemoApp 主页签：CollapsingTopAppBar 的标题是 String，由库自己画，
+            // 展开/收起的字号动画都由库负责（LargeTopAppBar 的标题槽在这版拿不到展开样式）
+            CollapsingTopAppBar(
+                state = behavior.state,
+                searchState = searchState,
+                title = tabs[tab].title,
+                color = colors.title,
+                dark = dark,
             ) {
-                if (!ready && tabs[tab] != Tab.Home) NotConnectedCard(colors)
-                when (tabs[tab]) {
-                    Tab.Home -> HomePage(
-                        colors = colors,
-                        ready = ready,
-                        barOn = barOn,
-                        glassOn = glassOn,
-                        lyricOn = lyricOn,
-                        notifyOn = notifyOn,
-                        statusTick = statusTick,
-                        onRefreshNotify = { NotifySettings.refresh() },
-                        onOpen = open,
-                        onOpenSearch = {
-                            searchQuery = ""
-                            searchOpen = true
-                        },
-                    )
-                    Tab.Features -> FeaturesPage(colors = colors, query = query, onOpen = open)
-                    Tab.Settings -> SettingsPage(
-                        colors = colors,
-                        ready = ready,
-                        checking = checking,
-                        onRestart = askRestart,
-                        onOpenProfile = { openProfile(context) },
-                        onOpenLicenses = { open(Detail.Licenses) },
-                        onResult = { title, message -> result = title to message },
+                if (tabs[tab] == Tab.Features) {
+                    SearchBar(
+                        state = searchState,
+                        query = query,
+                        onQueryChange = { query = it },
+                        onExpandedChange = { searching = it; if (!it) query = "" },
+                        onSearch = {},
+                        placeholder = "搜索功能或设置",
+                        cancelText = "取消",
+                        clearDescription = "清除",
+                        dark = dark,
                     )
                 }
+            }
+        },
+        bottomBar = {
+            NavigationBar(
+                items = tabs.mapIndexed { i, t ->
+                    CouiNavigationItem(t.title, icons[i].first, icons[i].second)
+                },
+                selectedIndex = tab,
+                visible = true,
+                rightAction = CouiNavigationBarAction(
+                    icon = CouiIcons.Outlined.WandSpark,
+                    contentDescription = "重启系统界面",
+                    onClick = { askRestart() },
+                    visible = true,
+                    style = CouiNavigationBarDefaults.coloredActionStyle(),
+                ),
+                onSelection = { next ->
+                    if (next != Tab.Features.ordinal) {
+                        searching = false
+                        query = ""
+                    }
+                    tab = next
+                },
+            )
+        },
+    ) { padding ->
+        val contentPadding = remember(behavior, padding, localDensity) {
+            behavior.state.contentPadding(padding, localDensity)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .couiVerticalScroll(scrollState, overscrollEffect = rememberCouiOverscrollEffect())
+                .padding(contentPadding)
+                .consumeWindowInsets(padding)
+                .padding(bottom = CouiPageDefaults.groupSpacing),
+        ) {
+            if (!ready && tabs[tab] != Tab.Home) NotConnectedCard(colors)
+            when (tabs[tab]) {
+                Tab.Home -> HomePage(
+                    colors = colors,
+                    ready = ready,
+                    barOn = barOn,
+                    glassOn = glassOn,
+                    lyricOn = lyricOn,
+                    notifyOn = notifyOn,
+                    statusTick = statusTick,
+                    onRefreshNotify = { NotifySettings.refresh() },
+                    onOpen = open,
+                )
+                Tab.Features -> FeaturesPage(
+                    colors = colors,
+                    query = query,
+                    onOpen = open,
+                    onOpenSetting = openSetting,
+                )
+                Tab.Settings -> SettingsPage(
+                    colors = colors,
+                    ready = ready,
+                    checking = checking,
+                    onRestart = askRestart,
+                    onOpenProfile = { openProfile(context) },
+                    onOpenLicenses = { open(Detail.Licenses) },
+                    onResult = { title, message -> result = title to message },
+                )
             }
         }
     }
@@ -1181,26 +1170,7 @@ private fun HomePage(
     statusTick: Int,
     onRefreshNotify: () -> Unit,
     onOpen: (Detail) -> Unit,
-    onOpenSearch: () -> Unit,
 ) {
-    // 搜索入口放首页最上面：按名称/说明/关键词/键名找设置，点结果直达对应设置页
-    Group(colors = colors) {
-        RowScaffold(
-            title = "搜索设置",
-            summary = "按名称、说明、关键词或键名查找，直达对应设置页",
-            icon = {
-                Glyph(
-                    vector = CouiIcons.Outlined.Search,
-                    tint = colors.accent,
-                    modifier = Modifier.size(CouiPageDefaults.iconSize),
-                )
-            },
-            onClick = onOpenSearch,
-        ) {
-            RowChevron()
-        }
-    }
-
     Group(colors = colors) {
         Item(
             contentPadding = PaddingValues(horizontal = CouiPageDefaults.rowPadding, vertical = 20.dp),
@@ -1285,7 +1255,12 @@ private data class FeatureEntry(
 private fun tabs_searching(tab: Int, searching: Boolean): Boolean = tab == 1 && searching
 
 @Composable
-private fun FeaturesPage(colors: CouiPageColors, query: String, onOpen: (Detail) -> Unit) {
+private fun FeaturesPage(
+    colors: CouiPageColors,
+    query: String,
+    onOpen: (Detail) -> Unit,
+    onOpenSetting: (SearchTarget) -> Unit,
+) {
     // 状态栏用库里自带的电池；原子岛与歌词用自绘线稿（同一套规格：1.75 线宽、圆头端点、无填充）
     val entries = listOf(
         FeatureEntry("状态栏", "总开关、时钟、电池字重与额外图标", CouiIcons.Filled.Battery, Detail.StatusBar),
@@ -1305,34 +1280,65 @@ private fun FeaturesPage(colors: CouiPageColors, query: String, onOpen: (Detail)
             it.title.contains(needle, ignoreCase = true) ||
             it.summary.contains(needle, ignoreCase = true)
     }
-    if (matches.isEmpty()) {
+    val settingMatches = remember(query) { searchSettings(query) }
+    if (matches.isEmpty() && settingMatches.isEmpty()) {
         // 空态：说清发生了什么 + 下一步
         Column(Modifier.fillMaxWidth().padding(32.dp)) {
-            Text(text = "没有匹配的功能", kind = CouiTextKind.ItemTitle, color = colors.title)
-            Text(text = "换个关键词试试，例如「原子岛歌词」或「原子岛样式」。", kind = CouiTextKind.ItemSummary, color = colors.summary)
+            Text(text = "没有匹配的功能或设置", kind = CouiTextKind.ItemTitle, color = colors.title)
+            Text(
+                text = "换个关键词试试，例如「原子岛歌词」「时钟」，或键名「sb_side_icons」。",
+                kind = CouiTextKind.ItemSummary,
+                color = colors.summary,
+            )
         }
         return
     }
     // 照官方 DemoCatalog：入口行带 24dp 前置图标（不染色）、行最小高度 52dp、
     // 分隔线缩进到标题起始边（rowPadding + iconSize + iconSpacing）。
     val dividerIndent = CouiPageDefaults.rowPadding + CouiPageDefaults.iconSize + CouiPageDefaults.iconSpacing
-    Group(colors = colors) {
-        matches.forEachIndexed { index, entry ->
-            LinkRow(
-                title = entry.title,
-                summary = entry.summary,
-                icon = {
-                    // 统一用 colors.title 染色（浅色近黑、深色近白）
-                    Glyph(
-                        vector = entry.icon,
-                        tint = colors.title,
-                        modifier = Modifier.size(CouiPageDefaults.iconSize),
-                    )
-                },
-                minHeight = 52.dp,
-                onClick = { onOpen(entry.detail) },
-            )
-            if (index != matches.lastIndex) Divider(startIndent = dividerIndent)
+    if (matches.isNotEmpty()) {
+        Group(colors = colors) {
+            matches.forEachIndexed { index, entry ->
+                LinkRow(
+                    title = entry.title,
+                    summary = entry.summary,
+                    icon = {
+                        // 统一用 colors.title 染色（浅色近黑、深色近白）
+                        Glyph(
+                            vector = entry.icon,
+                            tint = colors.title,
+                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                        )
+                    },
+                    minHeight = 52.dp,
+                    onClick = { onOpen(entry.detail) },
+                )
+                if (index != matches.lastIndex) Divider(startIndent = dividerIndent)
+            }
+        }
+    }
+    // 功能结果下方直接列出设置索引命中项（与功能页同一个搜索框，不再另设搜索入口）
+    if (settingMatches.isNotEmpty()) {
+        Group(title = "设置项", colors = colors) {
+            settingMatches.forEachIndexed { index, entry ->
+                RowScaffold(
+                    modifier = Modifier.heightIn(min = 52.dp),
+                    title = entry.title,
+                    summary = entry.summary,
+                    icon = {
+                        Glyph(
+                            vector = searchTargetIcon(entry.target),
+                            tint = colors.title,
+                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                        )
+                    },
+                    onClick = { onOpenSetting(entry.target) },
+                ) {
+                    RowValue(entry.target.label)
+                    RowChevron()
+                }
+                if (index != settingMatches.lastIndex) Divider(startIndent = dividerIndent)
+            }
         }
     }
 }
@@ -1348,14 +1354,12 @@ private fun FeaturesPage(colors: CouiPageColors, query: String, onOpen: (Detail)
  * 参考控制中心类经 CcSettingsProvider（authority com.vos.iosbar.controlcenter.set）读取
  * 本应用本地 SharedPreferences("settings")，所以这里直接读写同一份本地偏好（不走 Remote/config 组）。
  * 已不再提供控制中心样式切换；cc_style 等旧键仍保留在偏好与 provider 中供兼容读取。
- * 控制中心主布局由 cc_layout 控制：默认 "alone"（Alone 风格/仿 iOS 布局），"native"（系统原生玻璃）。
  */
 @Composable
 private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var custom by remember { mutableStateOf(prefs.getBoolean("qs_custom_v2", true)) }
-    var ccLayout by remember { mutableStateOf(if (prefs.getString("cc_layout", "alone") == "native") "native" else "alone") }
     var toolbar by remember { mutableStateOf(prefs.getBoolean("qs_toolbar", true)) }
     var sevenOn by remember { mutableStateOf(prefs.getBoolean("qs_seven_on", true)) }
     var ios by remember { mutableStateOf(prefs.getBoolean("ios_interaction", true)) }
@@ -1369,7 +1373,7 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
     Group(colors = colors) {
         SwitchRow(
             "控制中心定制",
-            "默认 Alone 风格（仿 iOS 布局）；也可切到系统原生玻璃。关闭后恢复系统默认控制中心（仍显示仿 iOS 状态栏）",
+            "在系统控制中心基础上定制工具栏、音乐卡片与七合一；关闭后恢复系统默认控制中心（仍显示仿 iOS 状态栏）",
             custom,
             ready,
         ) { v ->
@@ -1379,20 +1383,6 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
     }
 
     Group(title = "控制中心设置", colors = colors) {
-        PickerRow(
-            title = "控制中心布局",
-            summary = "Alone 风格（仿 iOS）：顶部日期/运营商/状态、音乐卡、连接胶囊、玻璃滑块、圆钮网格、真实模糊背景；系统原生玻璃：原生磁贴/滑块玻璃化，保留原生网格",
-            valueText = if (ccLayout == "native") "系统原生玻璃" else "Alone 风格（仿 iOS）",
-            items = listOf(
-                CouiMenuItem(value = "alone", text = "Alone 风格（仿 iOS）", selected = ccLayout != "native"),
-                CouiMenuItem(value = "native", text = "系统原生玻璃", selected = ccLayout == "native"),
-            ),
-            enabled = ready && custom,
-        ) { v ->
-            prefs.edit().putString("cc_layout", v).apply()
-            ccLayout = v
-        }
-        Divider()
         SwitchRow(
             "原生磁贴玻璃卡片",
             "把系统原生控制中心磁贴改成 iOS 玻璃圆角卡片（激活蓝 / 未激活玻璃白）；关闭恢复原生样式",
@@ -1501,8 +1491,7 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
     }
 
     Footer(
-        text = "默认 Alone 风格（仿 iOS）：顶部日期/运营商/状态、音乐卡、连接胶囊、玻璃滑块、圆钮网格与真实模糊背景；"
-            + "切到「系统原生玻璃」则改为 vivo 原生网格的磁贴/滑块玻璃化，原生磁贴玻璃卡片等设置仍保留。"
+        text = "在真实系统控制中心基础上定制：右侧工具栏、七合一磁贴、iOS 互动效果与音乐卡片；"
             + "关闭「控制中心定制」后恢复系统默认控制中心，仍显示仿 iOS 状态栏。七合一编辑改完点「保存」后生效。",
         color = colors.summary,
     )

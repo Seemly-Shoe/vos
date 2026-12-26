@@ -1,71 +1,18 @@
 /*
- * 设置搜索：静态索引 + 匹配排序 + 搜索页（COUI 风格）。
+ * 设置搜索：静态索引 + 匹配排序（供功能页搜索框「搜索功能或设置」复用）。
  *
  * 索引按 SettingsActivity 里各设置页当前真实存在的控件手写抄录，键名/包名也放进关键词，
  * 所以搜「时钟」「WiFi」「sb_side_icons」「cc_glass_style」都能命中。
- * 结果点下去：二级页直接开 DetailActivity；工具/关于两组切到「设置」页签并滚到对应分组。
- * 这里不新开 Activity、不改设置写入逻辑；页面只负责展示与回调 onPick(target)。
+ * 功能页搜索框把「功能卡片过滤」与这里的设置索引匹配结果并列展示；
+ * 二级页结果直接开 DetailActivity，工具/关于两组切到「设置」页签并滚到对应分组。
+ * 这里不新开 Activity、不改设置写入逻辑；只提供索引、匹配与分类图标。
  */
 package com.vos.iosbar
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.itos.coui.icons.CouiIcons
-import com.itos.coui.layout.CouiPageColors
-import com.itos.coui.layout.CouiPageDefaults
-import com.itos.coui.layout.Divider
-import com.itos.coui.layout.Group
-import com.itos.coui.layout.Item
-import com.itos.coui.layout.Scaffold
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.Text
-import com.itos.coui.theme.CouiTheme
-import com.itos.coui.topappbar.CouiTopAppBarDefaults
-import com.itos.coui.topappbar.TopAppBar
-import com.itos.coui.topappbar.TopAppBarButton
 
 /** 搜索结果点下去的目标：二级页各一个，工具/关于两组落回「设置」页签。 */
 internal enum class SearchTarget(val label: String) {
@@ -143,7 +90,6 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SearchEntry> = listOf(
 
     // ---------- 控制中心 ----------
     e("控制中心定制", "在系统控制中心基础上定制工具栏、音乐卡片与七合一；关闭后恢复系统默认控制中心（仍显示仿 iOS 状态栏）", SearchTarget.ControlCenter, "qs_custom_v2 控制中心 总开关 control center 定制"),
-    e("控制中心布局", "控制中心主布局：Alone 风格（仿 iOS）或系统原生玻璃；默认 Alone 风格（仿 iOS）", SearchTarget.ControlCenter, "cc_layout 控制中心 布局 alone 仿 iOS 原生 玻璃 native layout"),
     e("原生磁贴玻璃卡片", "把系统原生控制中心磁贴改成 iOS 玻璃圆角卡片（激活蓝 / 未激活玻璃白）；关闭恢复原生样式", SearchTarget.ControlCenter, "cc_native_glass 控制中心设置 磁贴 玻璃 卡片 glass 原生"),
     e("玻璃样式", "原生磁贴卡片的材质：玻璃白 / 更清透的磨砂 / 更柔和的柔光", SearchTarget.ControlCenter, "cc_glass_style 控制中心设置 磁贴 玻璃样式 清透磨砂 柔光玻璃 玻璃白 glass style"),
     e("磁贴圆角", "原生磁贴玻璃卡片的圆角大小（16–30 dp，默认 22）", SearchTarget.ControlCenter, "cc_glass_radius 控制中心设置 磁贴 圆角 radius"),
@@ -288,27 +234,9 @@ private fun searchRank(entry: SearchEntry, tokens: List<String>, compactQuery: S
     }
 }
 
-@Composable
-private fun SearchGlyph(
-    vector: ImageVector,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-) {
-    Image(
-        imageVector = vector,
-        contentDescription = contentDescription,
-        modifier = modifier,
-        colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint),
-    )
-}
-
-@Composable
-private fun searchChevronTint(): Color = Color(if (CouiTheme.isDark) 0x4DFFFFFF else 0x42000000)
-
 /** 分类图标：沿用功能页现有的那套（状态栏电池、控制中心滑块、原子岛/歌词线稿、通知铃铛等）。 */
 @Composable
-private fun searchTargetIcon(target: SearchTarget): ImageVector = when (target) {
+internal fun searchTargetIcon(target: SearchTarget): ImageVector = when (target) {
     SearchTarget.StatusBar -> CouiIcons.Filled.Battery
     SearchTarget.ControlCenter -> ImageVector.vectorResource(R.drawable.ic_set_12_sliders)
     SearchTarget.Island -> ImageVector.vectorResource(R.drawable.ic_ui_island)
@@ -317,296 +245,4 @@ private fun searchTargetIcon(target: SearchTarget): ImageVector = when (target) 
     SearchTarget.Tools -> CouiIcons.Filled.Setting
     SearchTarget.About -> CouiIcons.Outlined.Info
     SearchTarget.Licenses -> CouiIcons.Filled.BookOpen
-}
-
-/**
- * 设置搜索页：完整一页（COUI Scaffold + TopAppBar + 返回），由 Shell 在搜索态替换首页内容。
- * 查询为空时展示用法提示与分类快捷；有查询时展示命中结果，点结果回调 onPick。
- */
-@Composable
-internal fun SettingsSearchPage(
-    colors: CouiPageColors,
-    dark: Boolean,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onPick: (SearchTarget) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    val focusRequester = remember { FocusRequester() }
-    val trimmed = query.trim()
-    val results = remember(query) { searchSettings(query) }
-    LaunchedEffect(Unit) {
-        // 进入搜索页自动聚焦并弹输入法；个别机型没挂上焦点就静默跳过，不影响输入
-        runCatching { focusRequester.requestFocus() }
-    }
-    val dividerIndent = CouiPageDefaults.rowPadding + CouiPageDefaults.iconSize + CouiPageDefaults.iconSpacing
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize().background(colors.background),
-        containerColor = colors.background,
-        topBar = {
-            TopAppBar(
-                colors = CouiTopAppBarDefaults.colors(titleColor = colors.title, dark = dark),
-                navigationIcon = {
-                    TopAppBarButton(onClick = {
-                        focusManager.clearFocus()
-                        onBack()
-                    }) {
-                        SearchGlyph(
-                            vector = CouiIcons.Filled.Back,
-                            tint = colors.title,
-                            modifier = Modifier.size(24.dp),
-                            contentDescription = "返回",
-                        )
-                    }
-                },
-                title = {
-                    BasicText(
-                        text = "搜索设置",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = CouiTopAppBarDefaults.titleTextStyle().copy(color = colors.title),
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .imePadding(),
-        ) {
-            SearchField(
-                colors = colors,
-                query = query,
-                onQueryChange = onQueryChange,
-                focusRequester = focusRequester,
-                onSearch = { focusManager.clearFocus() },
-            )
-            when {
-                trimmed.isEmpty() -> LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = CouiPageDefaults.groupSpacing),
-                ) {
-                    item(key = "hint") {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp)) {
-                            Text(text = "搜索设置", kind = CouiTextKind.ItemTitle, color = colors.title)
-                            Text(
-                                text = "按名称、说明、关键词或键名查找，多个词用空格分隔。例如「时钟」「WiFi」「网速」「sb_side_icons」。",
-                                kind = CouiTextKind.ItemSummary,
-                                color = colors.summary,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-                    }
-                    item(key = "categories") {
-                        val counts = remember { SETTINGS_SEARCH_ENTRIES.groupingBy { it.target }.eachCount() }
-                        Group(
-                            title = "按分类浏览",
-                            footer = "共收录 ${SETTINGS_SEARCH_ENTRIES.size} 项设置；点分类查看该页全部设置。",
-                            colors = colors,
-                        ) {
-                            SearchTarget.entries.forEachIndexed { index, category ->
-                                Item(
-                                    onClick = { onQueryChange(category.label) },
-                                    icon = {
-                                        SearchGlyph(
-                                            vector = searchTargetIcon(category),
-                                            tint = colors.title,
-                                            modifier = Modifier.size(CouiPageDefaults.iconSize),
-                                        )
-                                    },
-                                    contentPadding = PaddingValues(
-                                        horizontal = CouiPageDefaults.rowPadding,
-                                        vertical = CouiPageDefaults.contentPadding,
-                                    ),
-                                    title = {
-                                        Text(
-                                            text = category.label,
-                                            kind = CouiTextKind.ItemTitle,
-                                            color = colors.title,
-                                            textAlign = TextAlign.Start,
-                                        )
-                                    },
-                                    trailing = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = "${counts[category] ?: 0} 项",
-                                                kind = CouiTextKind.ItemValue,
-                                                color = colors.summary,
-                                            )
-                                            SearchGlyph(
-                                                vector = CouiIcons.Filled.Next,
-                                                tint = searchChevronTint(),
-                                                modifier = Modifier
-                                                    .padding(start = 4.dp)
-                                                    .size(width = 12.dp, height = 24.dp),
-                                            )
-                                        }
-                                    },
-                                )
-                                if (index != SearchTarget.entries.lastIndex) Divider(startIndent = dividerIndent)
-                            }
-                        }
-                    }
-                }
-                results.isEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                    Text(text = "没有匹配的设置", kind = CouiTextKind.ItemTitle, color = colors.title)
-                    Text(
-                        text = "换个关键词试试，例如「时钟」「WiFi」「网速」或键名「sb_side_icons」；多个词可用空格分隔。",
-                        kind = CouiTextKind.ItemSummary,
-                        color = colors.summary,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = CouiPageDefaults.groupSpacing),
-                ) {
-                    item(key = "count") {
-                        Text(
-                            text = "找到 ${results.size} 项设置",
-                            kind = CouiTextKind.ItemSummary,
-                            color = colors.summary,
-                            modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-                        )
-                    }
-                    item(key = "results") {
-                        Group(colors = colors) {
-                            results.forEachIndexed { index, entry ->
-                                SearchResultRow(
-                                    entry = entry,
-                                    colors = colors,
-                                    onClick = {
-                                        focusManager.clearFocus()
-                                        onPick(entry.target)
-                                    },
-                                )
-                                if (index != results.lastIndex) Divider(startIndent = dividerIndent)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchField(
-    colors: CouiPageColors,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    focusRequester: FocusRequester,
-    onSearch: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.title.copy(alpha = 0.06f))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SearchGlyph(
-                vector = CouiIcons.Outlined.Search,
-                tint = colors.summary,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) {
-                    Text(text = "搜索设置项、说明或关键词", kind = CouiTextKind.ItemSummary, color = colors.summary)
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = TextStyle(color = colors.title, fontSize = 15.sp),
-                    cursorBrush = SolidColor(colors.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                )
-            }
-            if (query.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) { onQueryChange("") }
-                        .semantics { contentDescription = "清除" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SearchGlyph(
-                        vector = CouiIcons.Filled.Close,
-                        tint = colors.summary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchResultRow(
-    entry: SearchEntry,
-    colors: CouiPageColors,
-    onClick: () -> Unit,
-) {
-    Item(
-        onClick = onClick,
-        icon = {
-            SearchGlyph(
-                vector = searchTargetIcon(entry.target),
-                tint = colors.title,
-                modifier = Modifier.size(CouiPageDefaults.iconSize),
-            )
-        },
-        contentPadding = PaddingValues(
-            horizontal = CouiPageDefaults.rowPadding,
-            vertical = CouiPageDefaults.contentPadding,
-        ),
-        title = {
-            Text(
-                text = entry.title,
-                kind = CouiTextKind.ItemTitle,
-                color = colors.title,
-                textAlign = TextAlign.Start,
-            )
-        },
-        summary = {
-            Text(
-                text = entry.summary,
-                kind = CouiTextKind.ItemSummary,
-                color = colors.summary,
-                textAlign = TextAlign.Start,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = entry.target.label,
-                    kind = CouiTextKind.ItemSummary,
-                    color = colors.summary,
-                    maxLines = 1,
-                )
-                SearchGlyph(
-                    vector = CouiIcons.Filled.Next,
-                    tint = searchChevronTint(),
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .size(width = 12.dp, height = 24.dp),
-                )
-            }
-        },
-    )
 }
