@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.42"
+private const val VERSION = "v4.43"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -1398,6 +1398,7 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
     var music by remember { mutableStateOf(prefs.getBoolean("music_card_custom", false)) }
     var nativeGlass by remember { mutableStateOf(Remote.flag("cc_native_glass", true)) }
     var nativeReorder by remember { mutableStateOf(Remote.flag("cc_native_reorder", true)) }
+    var nativeHeaderGlass by remember { mutableStateOf(Remote.flag("cc_native_header_glass", true)) }
     var nativeHeader by remember { mutableStateOf(Remote.flag("cc_native_header", true)) }
     var glassStyle by remember { mutableIntStateOf(Remote.number("cc_glass_style", 0, 0, 2)) }
     var glassRadius by remember { mutableFloatStateOf(Remote.number("cc_glass_radius", 22, 16, 30).toFloat()) }
@@ -1432,6 +1433,15 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
             ready && custom && nativeGlass,
         ) { v ->
             if (Remote.put("cc_native_reorder", if (v) "1" else "0")) nativeReorder = v
+        }
+        Divider()
+        SwitchRow(
+            "头部按钮玻璃",
+            "把控制中心右上角的原生编辑 / 设置等按钮改成玻璃圆底（保留原生点击）",
+            nativeHeaderGlass,
+            ready && custom && nativeGlass,
+        ) { v ->
+            if (Remote.put("cc_native_header_glass", if (v) "1" else "0")) nativeHeaderGlass = v
         }
         Divider()
         PickerRow(

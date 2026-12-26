@@ -214,6 +214,12 @@ public final class CcRef {
             } catch (Throwable t) {
                 sb.append(" reorder=!").append(shortEx(t));
             }
+            // v4.43：原生头部 mEdit/mSetting/mMoreMenu 玻璃圆底（只改背景/tint/padding，不动点击/位置）。
+            try {
+                sb.append(" header=").append(CcNativeHeaderGlass.install(module, hostCl));
+            } catch (Throwable t) {
+                sb.append(" header=!").append(shortEx(t));
+            }
         }
 
         log(sb.toString());
