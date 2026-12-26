@@ -47,6 +47,14 @@ public final class StatusState {
         charging = o.charging;
         fastCharge = o.fastCharge;
         powerSave = o.powerSave;
+        ringer = o.ringer;
+        alarm = o.alarm;
+        headphones = o.headphones;
+        headsetBt = o.headsetBt;
+        headsetBattery = o.headsetBattery;
+        rotationLocked = o.rotationLocked;
+        dnd = o.dnd;
+        vpn = o.vpn;
         wifi = o.wifi;
         hotspot = o.hotspot;
         locationActive = o.locationActive;

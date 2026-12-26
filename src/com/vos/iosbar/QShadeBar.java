@@ -513,10 +513,10 @@ final class QShadeBar {
             }
         }
 
-        // v4.36 header：仅“真实参考 CC(qs=true) + 开关 cc_native_header 开 + overlay 可见”时启用；
-        // qs=false(系统默认 CC)、开关关、隐藏/收起/熄屏/关闭定制时恢复原时间/制式绘制。
+        // v4.48：控制中心顶部始终显示日期（含农历）/运营商/状态，不再显示普通时间（无论系统默认 CC 还是定制 CC）；
+        // overlay 隐藏/收起/熄屏时恢复普通状态栏绘制。
         if (overlay != null) {
-            boolean hdrOn = customOn && visible && qs && Conf.flag("cc_native_header", true);
+            boolean hdrOn = customOn && visible;
             if (hdrOn) applyIos26Header(overlay, host, now);
             else clearIos26Header(overlay, now);
         }

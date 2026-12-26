@@ -82,6 +82,7 @@ public final class StatusCollector {
     // v4.46 两行时间：功耗读取节流（refresh 1s 一次；电池广播高频到达时不重复 binder）+ 最近一次电压（mV）
     private static final long POWER_READ_GAP_MS = 900L;
     private long lastPowerReadAt;
+    private boolean vpnSeenLogged;
     private int lastVoltageMv;
 
     public StatusCollector(Context c, StatusState st, Runnable onChange) {
@@ -399,6 +400,35 @@ public final class StatusCollector {
                         break;
                     }
                 }
+            }
+            // v4.48：部分 VPN/Android 17 场景 getAllNetworks 看不到 TRANSPORT_VPN；补 activeNetwork + 网卡兜底
+            if (!vpn && cm != null) {
+                try {
+                    android.net.Network an = cm.getActiveNetwork();
+                    NetworkCapabilities anc = an == null ? null : cm.getNetworkCapabilities(an);
+                    if (anc != null && anc.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) vpn = true;
+                } catch (Throwable ignored) {
+                }
+            }
+            if (!vpn) {
+                try {
+                    java.util.Enumeration<java.net.NetworkInterface> en = java.net.NetworkInterface.getNetworkInterfaces();
+                    while (en != null && en.hasMoreElements()) {
+                        java.net.NetworkInterface ni = en.nextElement();
+                        if (ni == null || !ni.isUp()) continue;
+                        String n = ni.getName() == null ? "" : ni.getName().toLowerCase(Locale.US);
+                        if (n.startsWith("tun") || n.startsWith("ppp") || n.startsWith("wg")
+                                || n.startsWith("ipsec") || n.contains("vpn")) {
+                            vpn = true;
+                            break;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (vpn && !vpnSeenLogged) {
+                vpnSeenLogged = true;
+                try { IslandGlass.always("sbicons vpn detected"); } catch (Throwable ignored) {}
             }
             st.vpn = vpn;
         } catch (Throwable ignored) {

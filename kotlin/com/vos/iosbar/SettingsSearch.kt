@@ -85,7 +85,6 @@ internal val SETTINGS_SEARCH_ENTRIES: List<SearchEntry> = listOf(
     e("玻璃样式", "原生磁贴卡片的材质：玻璃白 / 更清透的磨砂 / 更柔和的柔光", SearchTarget.ControlCenter, "cc_glass_style 控制中心设置 磁贴 玻璃样式 清透磨砂 柔光玻璃 玻璃白 glass style"),
     e("磁贴圆角", "原生磁贴玻璃卡片的圆角大小（16–30 dp，默认 22）", SearchTarget.ControlCenter, "cc_glass_radius 控制中心设置 磁贴 圆角 radius"),
     e("隐藏磁贴文字", "只保留图标，磁贴文字隐藏（更接近 iOS 图标格）", SearchTarget.ControlCenter, "cc_glass_hide_labels 控制中心设置 磁贴 文字 隐藏 图标 hide labels"),
-    e("顶部日期 / 运营商", "控制中心顶部显示日期（含农历）、运营商与信号/WiFi/电池；关闭后显示普通时间状态栏", SearchTarget.ControlCenter, "cc_native_header 控制中心设置 日期 农历 运营商 wifi 电池 状态栏"),
     e("七合一磁贴", "用七合一 2×2 圆盘替换控制中心的连接组磁贴；关闭后恢复系统磁贴", SearchTarget.ControlCenter, "qs_seven_on 控制中心设置 七合一 磁贴 2x2 圆盘 个人热点 蓝牙 wifi"),
     e("iOS 互动效果", "按压高光与跟手形变，覆盖磁贴、音乐卡片与七合一二级页", SearchTarget.ControlCenter, "ios_interaction 控制中心设置 互动 按压 高光 动画 形变 ios"),
     e("音乐卡片定制", "关闭后音乐卡片与二级页面恢复官方默认", SearchTarget.ControlCenter, "music_card_custom 控制中心设置 音乐 卡片 音乐卡片 媒体"),

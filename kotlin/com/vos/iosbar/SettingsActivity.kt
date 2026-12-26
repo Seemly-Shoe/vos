@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.46"
+private const val VERSION = "v4.48"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -1399,7 +1399,6 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
     var nativeGlass by remember { mutableStateOf(Remote.flag("cc_native_glass", true)) }
     var nativeReorder by remember { mutableStateOf(Remote.flag("cc_native_reorder", true)) }
     var nativeHeaderGlass by remember { mutableStateOf(Remote.flag("cc_native_header_glass", true)) }
-    var nativeHeader by remember { mutableStateOf(Remote.flag("cc_native_header", true)) }
     var glassStyle by remember { mutableIntStateOf(Remote.number("cc_glass_style", 0, 0, 2)) }
     var glassRadius by remember { mutableFloatStateOf(Remote.number("cc_glass_radius", 22, 16, 30).toFloat()) }
     var glassHideLabels by remember { mutableStateOf(Remote.flag("cc_glass_hide_labels", false)) }
@@ -1481,15 +1480,6 @@ private fun ControlCenterDetail(colors: CouiPageColors, ready: Boolean) {
             ready && custom && nativeGlass,
         ) { v ->
             if (Remote.put("cc_glass_hide_labels", if (v) "1" else "0")) glassHideLabels = v
-        }
-        Divider()
-        SwitchRow(
-            "顶部日期 / 运营商",
-            "控制中心顶部显示日期（含农历）、运营商与信号/WiFi/电池；关闭后显示普通时间状态栏",
-            nativeHeader,
-            ready && custom,
-        ) { v ->
-            if (Remote.put("cc_native_header", if (v) "1" else "0")) nativeHeader = v
         }
         Divider()
         SwitchRow(
@@ -3516,8 +3506,19 @@ private suspend fun hasRoot(): Boolean = withContext(Dispatchers.IO) {
 
 private fun restartSystemUi() {
     try {
-        // 同时重启系统界面和控制中心插件进程，让插件侧新 hook 立即加载（不必重启手机）
-        Runtime.getRuntime().exec(arrayOf("su", "-c", "kill -9 $(pidof com.android.systemui) $(pidof com.vivo.systemuiplugin)"))
+        // 同时重启系统界面和控制中心插件进程，让插件侧新 hook 立即加载（不必重启手机）。
+        // 用 /proc 扫 cmdline：插件进程名较长/不同 ROM 下 pidof 可能匹配不到，/proc 更稳。
+        val log = "/sdcard/Download/DSH-Go/iOSBar/restart-diag.log"
+        val cmd = "mkdir -p /sdcard/Download/DSH-Go/iOSBar; " +
+            "echo \"=== restart \$(date) ===\" >> ${log}; " +
+            "for p in /proc/[0-9]*; do " +
+            "c=\$(tr '\\000' ' ' < \$p/cmdline 2>/dev/null); n=\$(cat \$p/comm 2>/dev/null); " +
+            "case \"\$c\" in *:island*) continue;; esac; " +
+            "case \"\$c \$n\" in *com.android.systemui*|*com.vivo.systemuiplugin*|*com.vivo.system*|*com.android.syst*) " +
+            "echo \"kill \${p#/proc/}: \$c | \$n\" >> ${log}; kill -9 \${p#/proc/} 2>/dev/null;; esac; done; " +
+            "sleep 1; echo \"after:\" >> ${log}; " +
+            "ps -A 2>/dev/null | grep -iE 'systemui|vivo.system' >> ${log} 2>/dev/null; true"
+        Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
     } catch (ignored: Throwable) {
     }
 }

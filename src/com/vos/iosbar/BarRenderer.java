@@ -532,6 +532,20 @@ public final class BarRenderer {
         // 岛展开时隐藏静音/振动/闹钟/耳机/旋转/勿扰/VPN 等小图标（sb_island_hide_icons，默认关；
         // 不影响信号/WiFi/5G，现有 sb_island_hide_signal 独立保留）。
         boolean hideIcons = Conf.flag("sb_island_hide_icons", false) && s.avoid != null;
+        if ((s.sysIconMask & 32) != 0) {
+            long nowV = android.os.SystemClock.uptimeMillis();
+            if (nowV - lastVpnLogAt > 4000L) {
+                lastVpnLogAt = nowV;
+                try {
+                    IslandGlass.always("sbicons vpn=" + st.vpn + " hide=" + hideIcons
+                            + " mask=0x" + Integer.toHexString(s.sysIconMask)
+                            + " avoid=" + (s.avoid == null ? "null"
+                            : (Math.round(s.avoid.left) + ".." + Math.round(s.avoid.right)))
+                            + " right=" + Math.round(iconRight));
+                } catch (Throwable ignored) {
+                }
+            }
+        }
         if (!hideIcons) {
             drawStatusIcons(c, iconRight, rcy, u, fg, st, s.sysIconMask, s.avoid);
         }
@@ -544,6 +558,8 @@ public final class BarRenderer {
      * next to our slightly larger icons.
      */
     static final float INSET = 36f;
+
+    private static long lastVpnLogAt;
 
     // 5GA: full-size "5G" + baseline-aligned small "A" (72% size, 3% em gap).
     static final float FIVE_GA_SUB_SCALE = 0.72f;
@@ -606,9 +622,9 @@ public final class BarRenderer {
         if (st.hotspot && Conf.flag("sb_hotspot_icon", true)) {
             right = statusIcon(c, StatusAssets.HOTSPOT, right, size, gap, cy, fg, avoid);
         }
-        // VPN 优先靠近信号绘制（最右），避免被原子岛安全区/其它图标挤掉而不显示。
+        // VPN 优先靠近信号绘制（最右），且不受 avoid 裁掉（之前被岛安全区挤掉就完全不显示）。
         if ((mask & 32) != 0 && st.vpn) {
-            right = statusIcon(c, StatusAssets.VPN, right, size, gap, cy, fg, avoid);
+            right = statusIcon(c, StatusAssets.VPN, right, size, gap, cy, fg, null);
         }
         if ((mask & 16) != 0 && st.dnd) {
             right = statusIcon(c, StatusAssets.DND, right, size, gap, cy, fg, avoid);
