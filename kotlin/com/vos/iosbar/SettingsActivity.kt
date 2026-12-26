@@ -154,7 +154,7 @@ private val MODE_LABELS = listOf(
 )
 
 private const val APP_NAME = "Vos"
-private const val VERSION = "v4.44"
+private const val VERSION = "v4.45"
 private const val DEVELOPER = "SeemlyShoe"
 private const val PROFILE_URL = "https://www.coolapk.com/u/28510540"
 private const val COOLAPK_URI = "coolmarket://u/28510540"
@@ -524,8 +524,8 @@ private fun Shell() {
         visible = restartAsk,
         onDismissRequest = { restartAsk = false },
         placement = CouiDialogPlacement.Center,
-        title = "重启系统界面？",
-        message = "只重启状态栏所在的系统界面，不是重启手机，也不会清除任何数据。屏幕会闪一下，几秒后自动恢复。",
+        title = "重启系统界面与插件？",
+        message = "重启状态栏所在的系统界面，以及控制中心插件进程（com.vivo.systemuiplugin）；不是重启手机，也不会清除任何数据。屏幕会闪一下，几秒后恢复，控制中心的新改动会在插件重启后生效。",
         confirmAction = CouiDialogAction(
             text = "重启",
             onClick = {
@@ -3258,8 +3258,8 @@ private fun SettingsPage(
 
     Group(title = "工具", colors = colors) {
         LinkRow(
-            title = "重启系统界面",
-            summary = if (checking) "正在检查 root 权限…" else "只重启系统界面，不重启手机；状态栏没刷新时点这里",
+            title = "重启系统界面 / 插件",
+            summary = if (checking) "正在检查 root 权限…" else "重启系统界面和控制中心插件，不重启手机；控制中心改动不生效时点这里",
             onClick = onRestart,
         )
         Divider()
@@ -3470,7 +3470,8 @@ private suspend fun hasRoot(): Boolean = withContext(Dispatchers.IO) {
 
 private fun restartSystemUi() {
     try {
-        Runtime.getRuntime().exec(arrayOf("su", "-c", "kill -9 $(pidof com.android.systemui)"))
+        // 同时重启系统界面和控制中心插件进程，让插件侧新 hook 立即加载（不必重启手机）
+        Runtime.getRuntime().exec(arrayOf("su", "-c", "kill -9 $(pidof com.android.systemui) $(pidof com.vivo.systemuiplugin)"))
     } catch (ignored: Throwable) {
     }
 }
